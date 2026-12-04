@@ -129,7 +129,9 @@ of that; a span holds all of it.
     or at the next load start
     once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
-    `stream.resolved_host` (after it), `stream.retry`, `stream.outcome`
+    `stream.resolved_host` (after it, and only for a load that opened: on a failure while
+    opening, Media3 still reports the pre-redirect URI, so it reads `unknown, because Media3
+    reports the pre-redirect URI when the open fails`), `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
     e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a
@@ -139,7 +141,9 @@ of that; a span holds all of it.
     load as its cause, and neither has `stream.route=remote`: that player error is the Cast
     receiver's, and this device's loads are not behind it. Filter on
     `span.stream.route = "local"` for the phone's or the car's own connection failures. Media3 reports
-    `true` as `wasCanceled`, which is why an error is never mapped to `canceled`), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
+    `true` as `wasCanceled`, which is why an error is never mapped to `canceled`),
+    `http.response.status_code` (only on a refusal: a load that opened was a 2xx, since Media3
+    refuses anything else, and does not expose the exact code), `stream.bytes`, `stream.load_ms`, and
     on an error `error.type`, `stream.error_code` (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live
     progressive stream, `completed` means **the server closed the connection**. A short

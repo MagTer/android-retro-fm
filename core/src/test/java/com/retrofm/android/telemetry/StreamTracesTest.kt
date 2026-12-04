@@ -26,7 +26,7 @@ class StreamTracesTest {
         traces.loadStarted(1, "stream.rcs.revma.com", 0)
         traces.loadEnded(1, LoadEnd("completed", "n02-eu.rcs.revma.com", 200, bytes = 900_000, loadMs = 75_000))
         traces.loadStarted(2, "stream.rcs.revma.com", 1)
-        traces.loadEnded(2, LoadEnd("error", "n13-eu.rcs.revma.com", 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
+        traces.loadEnded(2, LoadEnd("error", UNKNOWN_EDGE, 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
         traces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 2, remote = false)
 
         val episode = spans().single { it.name == "stream.episode" }
@@ -38,7 +38,7 @@ class StreamTracesTest {
         assertEquals(2L, episode.num("stream.episode_loads"))
         val failed = loads.single { it.str("stream.outcome") == "error" }
         assertEquals(StatusCode.ERROR, failed.status.statusCode)
-        assertEquals("n13-eu.rcs.revma.com", failed.str("stream.resolved_host"))
+        assertEquals(UNKNOWN_EDGE, failed.str("stream.resolved_host"))
         assertEquals("OPEN", failed.str("stream.io_phase"))
         assertEquals(1L, failed.num("stream.retry"))
         val ok = loads.single { it.str("stream.outcome") == "completed" }
@@ -90,7 +90,7 @@ class StreamTracesTest {
         // What Media3 sends when a bot guard answers 200 with HTML: one load error the player
         // will not retry (wasCanceled true), then onPlayerError.
         traces.loadStarted(1, "stream.rcs.revma.com", 0)
-        traces.loadEnded(1, LoadEnd("error", "n02-eu.rcs.revma.com", 200, 900, 300, errorType = "UnrecognizedInputFormatException", fatal = true))
+        traces.loadEnded(1, LoadEnd("error", "n02-eu.rcs.revma.com", null, 900, 300, errorType = "UnrecognizedInputFormatException", fatal = true))
         traces.playerError("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED", null, 0, remote = false)
         val episodes = spans().filter { it.name == "stream.episode" }
         assertEquals("one episode, not a canceled one plus an empty one", 1, episodes.size)
@@ -119,6 +119,14 @@ class StreamTracesTest {
     }
 
     @Test
+    fun `the edge host is only claimed for a load that opened`() {
+        assertEquals("n02-eu.rcs.revma.com", resolvedHostOf(opened = true, uriHost = "n02-eu.rcs.revma.com"))
+        // On an OPEN failure Media3's URI is still the pre-redirect one; never report it as the edge.
+        assertEquals(UNKNOWN_EDGE, resolvedHostOf(opened = false, uriHost = "stream.rcs.revma.com"))
+        assertTrue(resolvedHostOf(opened = true, uriHost = null).startsWith("unknown, because"))
+    }
+
+    @Test
     fun `headers keep a fixed set, never a token, and say presence for request ids`() {
         val raw: Map<String?, List<String>> = mapOf(
             null to listOf("HTTP/1.1 403 Forbidden"),
@@ -137,12 +145,10 @@ class StreamTracesTest {
         assertNull(h["set-cookie"])
         assertEquals(80, h.getValue("retry-after").length)
         assertFalse(h.values.any { "SECRET" in it || "rj-" in it })
-        assertEquals(403, statusFromHeaders(raw))
         assertEquals(
             "userinfo is skipped, never taken for the host",
             "edge.example",
             selectHeaders(mapOf("Location" to listOf("https://user:SECRET@edge.example/x")))["location_host"],
         )
-        assertNull(statusFromHeaders(mapOf("Server" to listOf("x"))))
     }
 }

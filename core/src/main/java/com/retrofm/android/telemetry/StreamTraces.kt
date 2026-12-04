@@ -62,7 +62,14 @@ interface StreamTraceSink {
  */
 data class LoadEnd(
     val outcome: String,
+    /** From [resolvedHostOf]: the edge host, or why it is unknown. */
     val resolvedHost: String?,
+    /**
+     * Only from Media3's `InvalidResponseCodeException`. A load that opened has none: Media3's
+     * `DefaultHttpDataSource` refuses anything outside 200–299 with that exception (1.10.1
+     * bytecode), so an opened load was a 2xx, and the exact code is not exposed (its header map
+     * is a `NullFilteringHeadersMap`, which drops HttpURLConnection's status line).
+     */
     val httpStatus: Int?,
     val bytes: Long,
     val loadMs: Long,
@@ -96,13 +103,23 @@ fun selectHeaders(raw: Map<out String?, List<String>>?): Map<String, String> {
 }
 
 /**
- * The status code from HttpURLConnection's status line, which it files under a null name.
- * `out`-projected keys: Media3 declares its maps' keys non-null, and the status line's null key
- * arrives anyway, so the entry is found by comparison rather than `get(null)`.
+ * The host that answered, which Media3 knows only once the connection OPENED.
+ *
+ * `LoadEventInfo.uri` is `StatsDataSource.getLastOpenedUri()`, which `StatsDataSource.open` sets
+ * to the request's own URI BEFORE opening and replaces with the data source's real URI (after
+ * Revma's 302) only when the open succeeds (read from the 1.10.1 bytecode, 2026-12-04, after
+ * the host review found it). So on an error raised while opening, [uriHost] is the host before
+ * the redirect, and reporting it as the edge would be confidently wrong: it says why instead.
+ * [opened] is true for a load that completed or was canceled, and for an error raised while
+ * READING or CLOSING.
  */
-fun statusFromHeaders(raw: Map<out String?, List<String>>?): Int? =
-    raw?.entries?.firstOrNull { it.key == null }?.value?.firstOrNull()
-        ?.let { Regex("""^HTTP/\S+\s+(\d{3})""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+fun resolvedHostOf(opened: Boolean, uriHost: String?): String = when {
+    !opened -> UNKNOWN_EDGE
+    uriHost.isNullOrBlank() -> "unknown, because the opened URI had no host"
+    else -> uriHost
+}
+
+const val UNKNOWN_EDGE = "unknown, because Media3 reports the pre-redirect URI when the open fails"
 
 // Skips any userinfo (`user:secret@`) before the host, so it can never become the host.
 private fun hostOf(url: String): String? =

@@ -34,7 +34,7 @@ import com.retrofm.android.telemetry.LoadEnd
 import com.retrofm.android.telemetry.PlaybackMetricSink
 import com.retrofm.android.telemetry.StreamTraceSink
 import com.retrofm.android.telemetry.selectHeaders
-import com.retrofm.android.telemetry.statusFromHeaders
+import com.retrofm.android.telemetry.resolvedHostOf
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -574,8 +574,12 @@ class PlayerManager(
         val headers = invalid?.headerFields ?: info.responseHeaders
         return LoadEnd(
             outcome = outcome,
-            resolvedHost = info.uri.host,
-            httpStatus = invalid?.responseCode ?: statusFromHeaders(headers),
+            resolvedHost = resolvedHostOf(
+                opened = error == null || http?.type == HttpDataSource.HttpDataSourceException.TYPE_READ ||
+                    http?.type == HttpDataSource.HttpDataSourceException.TYPE_CLOSE,
+                uriHost = info.uri.host,
+            ),
+            httpStatus = invalid?.responseCode,
             bytes = info.bytesLoaded,
             loadMs = info.loadDurationMs,
             errorType = error?.javaClass?.simpleName,
