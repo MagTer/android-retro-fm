@@ -122,8 +122,10 @@ of that; a span holds all of it.
   `onPlayerError`):
   - `stream.episode`, the root of one trace. It opens at the first load when no episode is
     open, and ends when the player raises an error (`stream.episode_end=player_error`, status
-    ERROR, `stream.player_error`, `http.response.status_code`, `stream.reconnect_attempt`), when
-    its last open load is canceled by Media3's onLoadCanceled (`stopped`: playback stopped),
+    ERROR, `stream.player_error`, `http.response.status_code`, `stream.reconnect_attempt`,
+    `stream.route`), when its last open load is canceled (`canceled`: a stop, but also the seek
+    to the live edge the app makes on every resume from pause, and a Cast transfer, so one
+    listening session can span several traces),
     or at the next load start
     once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
@@ -134,7 +136,9 @@ of that; a span holds all of it.
     timeout reads `false` even when it is the one the player finally gives up on, so when the
     episode's `stream.player_error` is an `ERROR_CODE_IO_*` code, the give-up is the last
     `error` load before it, whatever its `stream.fatal`; a renderer or decoder error has no
-    load as its cause. Media3 reports
+    load as its cause, and neither has `stream.route=remote`: that player error is the Cast
+    receiver's, and this device's loads are not behind it. Filter on
+    `span.stream.route = "local"` for the phone's or the car's own connection failures. Media3 reports
     `true` as `wasCanceled`, which is why an error is never mapped to `canceled`), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
     on an error `error.type`, `stream.error_code` (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live

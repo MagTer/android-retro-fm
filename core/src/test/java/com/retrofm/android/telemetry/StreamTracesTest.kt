@@ -27,7 +27,7 @@ class StreamTracesTest {
         traces.loadEnded(1, LoadEnd("completed", "n02-eu.rcs.revma.com", 200, bytes = 900_000, loadMs = 75_000))
         traces.loadStarted(2, "stream.rcs.revma.com", 1)
         traces.loadEnded(2, LoadEnd("error", "n13-eu.rcs.revma.com", 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
-        traces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 2)
+        traces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 2, remote = false)
 
         val episode = spans().single { it.name == "stream.episode" }
         val loads = spans().filter { it.name == "stream.load" }
@@ -51,7 +51,19 @@ class StreamTracesTest {
         val second = spans().filter { it.name == "stream.episode" }
         assertEquals(2, second.size)
         assertFalse(second[0].traceId == second[1].traceId)
-        assertEquals("stopped", second[1].str("stream.episode_end"))
+        assertEquals("canceled", second[1].str("stream.episode_end"))
+    }
+
+    @Test
+    fun `a player error says which route it came from`() {
+        traces.playerError("ERROR_CODE_REMOTE_ERROR", null, 0, remote = true)
+        traces.loadStarted(1, "h", 0)
+        traces.loadEnded(1, LoadEnd("error", "h", 403, 0, 10))
+        traces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 0, remote = false)
+        val eps = spans().filter { it.name == "stream.episode" }
+        assertEquals("remote", eps[0].str("stream.route"))
+        assertEquals(0L, eps[0].num("stream.episode_loads"))
+        assertEquals("local", eps[1].str("stream.route"))
     }
 
     @Test
@@ -68,7 +80,7 @@ class StreamTracesTest {
     fun `a player error with no episode open starts a fresh one, not the last one's count`() {
         traces.loadStarted(1, "h", 0)
         traces.loadEnded(1, LoadEnd("canceled", "h", null, 0, 5))
-        traces.playerError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", null, 3)
+        traces.playerError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", null, 3, remote = false)
         val errored = spans().filter { it.name == "stream.episode" }.single { it.str("stream.episode_end") == "player_error" }
         assertEquals(0L, errored.num("stream.episode_loads"))
     }
@@ -79,9 +91,9 @@ class StreamTracesTest {
         // will not retry (wasCanceled true), then onPlayerError.
         traces.loadStarted(1, "stream.rcs.revma.com", 0)
         traces.loadEnded(1, LoadEnd("error", "n02-eu.rcs.revma.com", 200, 900, 300, errorType = "UnrecognizedInputFormatException", fatal = true))
-        traces.playerError("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED", null, 0)
+        traces.playerError("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED", null, 0, remote = false)
         val episodes = spans().filter { it.name == "stream.episode" }
-        assertEquals("one episode, not a stopped one plus an empty one", 1, episodes.size)
+        assertEquals("one episode, not a canceled one plus an empty one", 1, episodes.size)
         val ep = episodes.single()
         assertEquals("player_error", ep.str("stream.episode_end"))
         assertEquals(1L, ep.num("stream.episode_loads"))

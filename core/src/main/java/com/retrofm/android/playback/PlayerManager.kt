@@ -759,7 +759,7 @@ class PlayerManager(
             )
             wasPlayingBeforeError = player.playWhenReady
             meter.playerError(error.errorCodeName, httpStatusOf(error))
-            traceSink.playerError(error.errorCodeName, httpStatusOf(error), reconnectAttempts)
+            traceSink.playerError(error.errorCodeName, httpStatusOf(error), reconnectAttempts, onRemoteRoute())
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 noteStreamAction("seek+prepare", "fell behind the live window")
                 player.seekToDefaultPosition()

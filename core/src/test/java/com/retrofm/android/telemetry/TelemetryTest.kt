@@ -234,7 +234,7 @@ class TelemetryTest {
         t.streamTraces.loadEnded(
             7, LoadEnd("error", "n02-eu.example", 403, bytes = 0, loadMs = 120, errorType = "InvalidResponseCodeException", ioPhase = "OPEN")
         )
-        t.streamTraces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 0)
+        t.streamTraces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 0, remote = false)
         t.flush()
 
         val spans = synchronized(traceBodies) {

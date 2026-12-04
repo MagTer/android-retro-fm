@@ -28,20 +28,23 @@ interface StreamTraceSink {
     fun loadEnded(taskId: Long, end: LoadEnd)
 
     /** The player gave up and raised an error; the episode ends here. */
-    fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int)
+    fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int, remote: Boolean)
 
     companion object {
         val NONE = object : StreamTraceSink {
             override fun loadStarted(taskId: Long, requestedHost: String?, retryCount: Int) = Unit
             override fun loadEnded(taskId: Long, end: LoadEnd) = Unit
-            override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int) = Unit
+            override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int, remote: Boolean) = Unit
         }
     }
 }
 
 /**
  * How one load ended. [outcome] is `completed`, `error` or `canceled`; `canceled` only from
- * Media3's onLoadCanceled (playback stopped or the source was released). A load ERROR is always
+ * Media3's onLoadCanceled. That is NOT only "playback stopped": on this live progressive stream
+ * a seek cancels the load too (ProgressiveMediaPeriod.seekToUs → loader.cancelLoading, per the
+ * host review of 2026-12-04), and the app seeks to the live edge on every resume from pause,
+ * and the local player stops on a Cast transfer. A load ERROR is always
  * `error`, and [fatal] is Media3's `wasCanceled`, which 1.10.1 computes as
  * `!loadErrorAction.isRetry()` (ProgressiveMediaPeriod's bytecode, read 2026-12-04): `true`
  * means Media3 will not retry this load (a parser or format error, the case a bot guard's HTML
@@ -116,7 +119,7 @@ private const val MAX_HEADER_VALUE = 80
  * The OpenTelemetry-backed sink. One trace per **episode**: a `stream.episode` span opens at the
  * first load with no episode open, every load is a `stream.load` child of it, and the episode
  * ends when the player raises an error (status ERROR) or when its last open load is canceled
- * (playback stopped). An episode older than [maxEpisodeMs] is closed at the next load start, so
+ * (`canceled`: a stop, a resume's seek or a Cast transfer). An episode older than [maxEpisodeMs] is closed at the next load start, so
  * a day-long drive does not become one unreadable trace.
  *
  * Called from Media3's analytics callbacks (the application looper); synchronized anyway, since
@@ -164,12 +167,17 @@ class OtelStreamTraces(
         for ((k, v) in end.headers) span.setAttribute("http.response.header.$k", v)
         if (end.outcome == "error") span.setStatus(StatusCode.ERROR, end.errorType ?: "unknown, because the load reported no exception")
         span.end()
-        if (end.outcome == "canceled" && loads.isEmpty()) endEpisode("stopped", error = false)
+        // "canceled", not "stopped": a stop, a resume's seek to the live edge and a Cast
+        // transfer all end here, and nothing in the event says which.
+        if (end.outcome == "canceled" && loads.isEmpty()) endEpisode("canceled", error = false)
     }
 
-    override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int) = synchronized(lock) {
+    override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int, remote: Boolean) = synchronized(lock) {
         val ep = episode ?: startEpisode()
         ep.setAttribute(PLAYER_ERROR, errorCodeName)
+        // The listener sits on the Cast wrapper, the load listener on the local ExoPlayer only:
+        // a `remote` player error is the receiver's, with no load of this device behind it.
+        ep.setAttribute(ROUTE, if (remote) "remote" else "local")
         httpStatus?.let { ep.setAttribute(HTTP_STATUS, it.toLong()) }
         ep.setAttribute(RECONNECT_ATTEMPT, reconnectAttempt.toLong())
         endEpisode("player_error", error = true)
@@ -201,6 +209,7 @@ class OtelStreamTraces(
         val RETRY: AttributeKey<Long> = AttributeKey.longKey("stream.retry")
         val OUTCOME: AttributeKey<String> = AttributeKey.stringKey("stream.outcome")
         val FATAL: AttributeKey<Boolean> = AttributeKey.booleanKey("stream.fatal")
+        val ROUTE: AttributeKey<String> = AttributeKey.stringKey("stream.route")
         val HTTP_STATUS: AttributeKey<Long> = AttributeKey.longKey("http.response.status_code")
         val BYTES: AttributeKey<Long> = AttributeKey.longKey("stream.bytes")
         val LOAD_MS: AttributeKey<Long> = AttributeKey.longKey("stream.load_ms")
