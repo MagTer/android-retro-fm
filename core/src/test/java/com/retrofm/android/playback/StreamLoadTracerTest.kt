@@ -14,7 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.retrofm.android.telemetry.LoadEnd
 import com.retrofm.android.telemetry.OtelStreamTraces
 import com.retrofm.android.telemetry.StreamTraceSink
-import com.retrofm.android.telemetry.UNKNOWN_EDGE
+import com.retrofm.android.telemetry.CANCELED_IN_OPEN
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
@@ -339,7 +339,7 @@ class StreamLoadTracerTest {
         val end = ends().single().end
         assertEquals("canceled", end.outcome)
         assertEquals(0L, end.bytes)
-        assertEquals(UNKNOWN_EDGE, end.resolvedHost)          // host review round 3 #2
+        assertEquals(CANCELED_IN_OPEN, end.resolvedHost)      // host review round 3 #2
         assertEquals("canceled", spans("stream.episode").single().str("stream.episode_end"))
     }
 
@@ -373,19 +373,12 @@ class StreamLoadTracerTest {
     }
 
     @Test
-    fun `an edge that refuses the connection is not named, since only a response proves who answered`() {
+    fun `an edge that refuses the connection is named, and the error type survives R8`() {
         val closed = java.net.ServerSocket(0, 1, InetAddress.getByName(REQUESTED_HOST)).use { it.localPort }
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
                 MockResponse().setResponseCode(302).setHeader("Location", "http://$EDGE_HOST:$closed/edge")
         }
-        val rawErrorHosts = Collections.synchronizedList(mutableListOf<String?>())
-        player.addAnalyticsListener(object : AnalyticsListener {
-            override fun onLoadError(
-                t: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData,
-                e: java.io.IOException, wasCanceled: Boolean
-            ) { rawErrorHosts += info.uri.host }
-        })
         start()
         TestPlayerRunHelper.advance(player).untilPlayerError()
 
@@ -393,18 +386,16 @@ class StreamLoadTracerTest {
         val errors = ends().map { it.end }.filter { it.outcome == "error" }
         assertEquals(7, errors.size)
         for (e in errors) {
-            assertEquals(UNKNOWN_EDGE, e.resolvedHost)
+            // The redirect was reached and the edge refused: Media3's URI is the edge's, which is
+            // the field case of 2026-12-04 (connect timeouts to US edges, named by the phone too).
+            assertEquals(EDGE_HOST, e.resolvedHost)
             assertEquals("OPEN", e.ioPhase)
             assertNull(e.httpStatus)
+            // ioErrorName picks the network cause Media3 wraps, by type, not by class name.
+            assertEquals("ConnectException", e.errorType)
             assertEquals("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", e.errorCode)
             assertEquals(false, e.fatal)
         }
-        // The JVM's HttpURLConnection follows the 302 inside getResponseCode(), after Media3 has
-        // kept the connection, so Media3 does report the edge here. Android's okhttp-based one
-        // runs the whole exchange inside connect(), before Media3 keeps it, and then getUri()
-        // falls back to the request's URI (DefaultHttpDataSource bytecode, 1.10.1; not measured
-        // on a device). That disagreement is why no status means no edge.
-        assertEquals(List(7) { EDGE_HOST }, rawErrorHosts.toList())
         assertEquals("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", playerErrors().single().code)
     }
 

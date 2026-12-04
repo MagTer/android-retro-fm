@@ -1,10 +1,23 @@
 package com.retrofm.android.telemetry
 
+import androidx.media3.common.ParserException
+import androidx.media3.datasource.DataSourceException
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
+import androidx.media3.exoplayer.upstream.Loader
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.Tracer
 import io.opentelemetry.context.Context
+import java.io.EOFException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /**
  * Where the stream's connection traces go (home-server GRAFANA-STACK U10). Telemetry provides
@@ -112,51 +125,43 @@ fun selectHeaders(raw: Map<out String?, List<String>>?): Map<String, String> {
 }
 
 /**
- * The host that answered, which Media3's URI names only when something proves a host answered.
+ * The host that answered: the URI Media3 reports for the load, which is the data source's own
+ * (after Revma's 302) whether the open succeeded or failed.
  *
  * `LoadEventInfo.uri` is `StatsDataSource.getLastOpenedUri()`. `StatsDataSource.open` sets it to
- * the request's own URI before opening and re-reads the data source's `getUri()` in a finally,
- * on failure as on success; `DefaultHttpDataSource.getUri()` is the kept connection's URL, or
- * the request's URI when no connection was kept (1.10.1 bytecode, read 2026-12-04). This KDoc
- * said until then that the URI is replaced "only when the open succeeds"; that was wrong, and
- * `StreamLoadTracerTest` measured the 403 case naming the edge. [opened] comes from
- * [loadOpened], which says when the URI can be trusted; otherwise reporting it as the edge
- * could be confidently wrong, and it says why instead.
+ * the request's URI before opening, then replaces it with `getUri()` of the wrapped source on
+ * success AND in its exception handler before rethrowing (Media3 1.10.1, `javap -c -p`, offsets
+ * 53–82, `Exception table 15 26 53 any`; re-read 2026-12-04). `DefaultHttpDataSource.getUri()` is
+ * the connection's URL once `makeConnection` has returned, else the request's own URI.
+ *
+ * This used to report "unknown, because Media3 reports the pre-redirect URI when the open fails"
+ * for every load that failed while opening. **That premise was wrong**, taken from a reading of
+ * the success path only: the first field traces (2026-12-04) said unknown on every edge timeout
+ * while the app's own `load error … from <host>` line, which reads the same `uri.host`, named
+ * n02-us1, n04-us1 and n02-us2.rcs.revma.com for the same loads.
+ *
+ * Except for a load canceled before it carried bytes, see [CANCELED_IN_OPEN].
+ *
+ * So on an OPEN failure this equals the requested host only when the redirect was never reached:
+ * `DefaultHttpDataSource` connects to the first hop inside `makeConnection`, before it keeps the
+ * connection, so a failure there leaves the request's URI.
  */
-fun resolvedHostOf(opened: Boolean, uriHost: String?): String = when {
-    !opened -> UNKNOWN_EDGE
-    uriHost.isNullOrBlank() -> "unknown, because the opened URI had no host"
+fun resolvedHostOf(outcome: String, bytes: Long, uriHost: String?): String = when {
+    outcome == "canceled" && bytes == 0L -> CANCELED_IN_OPEN
+    uriHost.isNullOrBlank() -> "unknown, because the URI had no host"
     else -> uriHost
 }
 
 /**
- * Whether a load's URI is the host that answered (the edge, after Revma's 302). From what the
- * load event carries, since Media3 does not say it directly:
- *  - an HTTP status ([httpStatus], only from `InvalidResponseCodeException`): yes. A server
- *    answered, and `DefaultHttpDataSource` keeps that connection, so the URI is its URL — the
- *    edge that refused (measured in `StreamLoadTracerTest` on a 403, 2026-12-04);
- *  - any other `HttpDataSourceException` raised while OPENING (a refused or timed-out
- *    connection): no. Which URI Media3 then reports depends on the HTTP stack — the JVM's
- *    HttpURLConnection follows the redirect after Media3 has kept the connection and names the
- *    edge, Android's okhttp-based one does the whole exchange inside `connect()`, before it is
- *    kept, so `getUri()` falls back to the request (bytecode reading; not measured on a device);
- *  - one raised while READING or CLOSING: yes;
- *  - anything else (completed, canceled, or a non-HTTP error such as the parser's
- *    `UnrecognizedInputFormatException`, which an HTML answer from a bot guard produces after a
- *    successful open): yes if it carried bytes. A cancel can arrive while the load thread is
- *    still inside `open()` (Loader.LoadTask.cancel reports at once), and then it has none and
- *    the URI is still the request's (measured in `StreamLoadTracerTest`).
- * Found by the host review of 2026-12-04, round 3, after the first rule missed the last two
- * cases; the status case by `StreamLoadTracerTest` the same evening.
+ * The one case where the URI is still the request's although the open did not throw: a load
+ * canceled before it carried bytes. `Loader.LoadTask.cancel` calls `onLoadCanceled` at once on
+ * the canceling thread, and `ProgressiveMediaPeriod.onLoadCanceled` reads `getLastOpenedUri()`
+ * then, while the load thread may still be inside `open()` (Media3 1.10.1 bytecode, re-read
+ * 2026-12-04 after the PR review of this change found the case had been dropped with the old
+ * rule). Without bytes nothing says whether the open had finished, so it says why instead.
  */
-fun loadOpened(ioPhase: String?, bytesLoaded: Long, httpStatus: Int?): Boolean = when {
-    httpStatus != null -> true
-    ioPhase == "OPEN" -> false
-    ioPhase == "READ" || ioPhase == "CLOSE" -> true
-    else -> bytesLoaded > 0
-}
-
-const val UNKNOWN_EDGE = "unknown, because Media3 reports the pre-redirect URI when the open fails"
+const val CANCELED_IN_OPEN =
+    "unknown, because the load was canceled before carrying bytes, when Media3 may still report the URI from before the redirect"
 
 // Skips any userinfo (`user:secret@`) before the host, so it can never become the host.
 private fun hostOf(url: String): String? =
@@ -276,3 +281,50 @@ class OtelStreamTraces(
         val EPISODE_LOADS: AttributeKey<Long> = AttributeKey.longKey("stream.episode_loads")
     }
 }
+
+/**
+ * A stable name for a load error, decided by type checks over the cause chain, never by a class
+ * name: R8 renames Media3's classes in a release build, and the first field traces (2026-12-04)
+ * carried `error.type: "e31"` from `javaClass.simpleName`. `instanceof` survives renaming; a name
+ * does not. An R8 keep rule for Media3 was rejected: it would change the APK for every class to
+ * name one attribute.
+ *
+ * The most telling type anywhere in the chain wins, in the order of [ERROR_TYPES]: Media3's own
+ * refusals, then the JDK's network causes (Media3 wraps a connect timeout as an
+ * `HttpDataSourceException` whose cause is the `SocketTimeoutException`, which is what names it),
+ * then Media3's generic wrappers. The set is what Media3 1.10.1's HTTP data source, extractor
+ * selection and Loader throw, and the `java.net`/`javax.net.ssl` failures under them. An
+ * IOException outside the set is "IOException": true, and the span's `stream.error_code` and
+ * `stream.io_phase` carry the rest.
+ */
+fun ioErrorName(error: Throwable): String {
+    val chain = ArrayList<Throwable>()
+    var cause: Throwable? = error
+    while (cause != null && chain.size < MAX_CAUSE_DEPTH && chain.none { it === cause }) {
+        chain += cause
+        cause = cause.cause
+    }
+    for ((name, matches) in ERROR_TYPES) if (chain.any(matches)) return name
+    return if (error is IOException) "IOException" else "unknown, because the error was not an IOException"
+}
+
+private const val MAX_CAUSE_DEPTH = 8
+
+// Order is precedence: a subtype before its supertype, a specific cause before a generic wrapper.
+private val ERROR_TYPES: List<Pair<String, (Throwable) -> Boolean>> = listOf(
+    "InvalidResponseCodeException" to { it is HttpDataSource.InvalidResponseCodeException },
+    "InvalidContentTypeException" to { it is HttpDataSource.InvalidContentTypeException },
+    "CleartextNotPermittedException" to { it is HttpDataSource.CleartextNotPermittedException },
+    "UnrecognizedInputFormatException" to { it is UnrecognizedInputFormatException },
+    "ParserException" to { it is ParserException },
+    "UnexpectedLoaderException" to { it is Loader.UnexpectedLoaderException },
+    "SocketTimeoutException" to { it is SocketTimeoutException },
+    "UnknownHostException" to { it is UnknownHostException },
+    "SSLException" to { it is SSLException },
+    "ConnectException" to { it is ConnectException },
+    "NoRouteToHostException" to { it is NoRouteToHostException },
+    "SocketException" to { it is SocketException },
+    "EOFException" to { it is EOFException },
+    "HttpDataSourceException" to { it is HttpDataSource.HttpDataSourceException },
+    "DataSourceException" to { it is DataSourceException },
+)

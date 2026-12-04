@@ -14,7 +14,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.retrofm.android.data.config.RetroFmConfig
 import com.retrofm.android.telemetry.LoadEnd
 import com.retrofm.android.telemetry.StreamTraceSink
-import com.retrofm.android.telemetry.loadOpened
+import com.retrofm.android.telemetry.ioErrorName
 import com.retrofm.android.telemetry.resolvedHostOf
 import com.retrofm.android.telemetry.selectHeaders
 import java.io.IOException
@@ -47,8 +47,8 @@ fun streamMediaSourceFactory(context: Context): DefaultMediaSourceFactory =
  * trips could not tell a quiet loader retry from a seek, and stalled there.
  *
  * This is the one place the **resolved** URI is known: Media3 builds [LoadEventInfo] with
- * `StatsDataSource.getLastOpenedUri()`, i.e. the host after the 302 once a host has answered
- * (`loadOpened` says when), so a Revma edge node is named here and nowhere else. Only the host
+ * `StatsDataSource.getLastOpenedUri()`, i.e. the host after the 302 (`resolvedHostOf` says
+ * when it cannot be trusted), so a Revma edge node is named here and nowhere else. Only the host
  * is logged — the full edge URL carries a token and would be both long and credential-ish on
  * the wire.
  *
@@ -100,7 +100,7 @@ class StreamLoadTracer(private val traceSink: StreamTraceSink) : AnalyticsListen
         )
         Timber.tag(PLAYBACK_TAG).d(
             "load error %s%s from %s after %d ms%s",
-            error.javaClass.simpleName,
+            ioErrorName(error),
             describeHttpStatus(error),
             loadEventInfo.uri.host ?: "?",
             loadEventInfo.loadDurationMs,
@@ -140,11 +140,11 @@ class StreamLoadTracer(private val traceSink: StreamTraceSink) : AnalyticsListen
         }
         return LoadEnd(
             outcome = outcome,
-            resolvedHost = resolvedHostOf(loadOpened(phase, info.bytesLoaded, invalid?.responseCode), info.uri.host),
+            resolvedHost = resolvedHostOf(outcome, info.bytesLoaded, info.uri.host),
             httpStatus = invalid?.responseCode,
             bytes = info.bytesLoaded,
             loadMs = info.loadDurationMs,
-            errorType = error?.javaClass?.simpleName,
+            errorType = error?.let(::ioErrorName),
             errorCode = dataSource?.let { PlaybackException.getErrorCodeName(it.reason) },
             ioPhase = phase,
             headers = selectHeaders(headers),
