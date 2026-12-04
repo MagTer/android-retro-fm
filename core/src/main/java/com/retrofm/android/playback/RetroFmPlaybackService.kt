@@ -30,6 +30,7 @@ import com.retrofm.android.data.api.StationNowPlaying
 import com.retrofm.android.data.config.RetroFmConfig
 import com.retrofm.android.data.model.TrackInfo
 import com.retrofm.android.telemetry.PlaybackMetricSink
+import com.retrofm.android.telemetry.StreamTraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -108,6 +109,7 @@ class RetroFmPlaybackService : MediaLibraryService() {
             this,
             serviceScope,
             telemetry?.playbackSink ?: PlaybackMetricSink.NONE,
+            telemetry?.streamTraces ?: StreamTraceSink.NONE,
         )
         // playerManager.player is the unified CastPlayer on the phone build (local+remote),
         // or plain ExoPlayer where Cast is unavailable — see PlayerManager.player.

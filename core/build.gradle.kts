@@ -67,6 +67,8 @@ dependencies {
     implementation(platform("io.opentelemetry:opentelemetry-bom:1.65.0"))
     implementation("io.opentelemetry:opentelemetry-sdk-logs")
     implementation("io.opentelemetry:opentelemetry-sdk-metrics")
+    // Stream connection traces to Tempo (home-server GRAFANA-STACK U10), StreamTraces.kt.
+    implementation("io.opentelemetry:opentelemetry-sdk-trace")
     // The OTLP protobuf marshalers (internal API, see EdgeExporter for why the stock
     // OtlpHttp*Exporter cannot be used against the edge).
     implementation("io.opentelemetry:opentelemetry-exporter-otlp-common")
@@ -78,6 +80,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // InMemorySpanExporter, for StreamTracesTest.
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     // The canonical OTLP protobuf classes, to decode what the telemetry pipeline sends the way
     // the edge does — independently of the SDK marshalers that produced the bytes.
     testImplementation("io.opentelemetry.proto:opentelemetry-proto:1.11.1-alpha")

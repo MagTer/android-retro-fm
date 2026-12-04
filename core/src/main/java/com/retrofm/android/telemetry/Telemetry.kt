@@ -8,6 +8,7 @@ import io.opentelemetry.api.metrics.DoubleHistogram
 import io.opentelemetry.api.metrics.LongCounter
 import io.opentelemetry.exporter.internal.otlp.logs.LogsRequestMarshaler
 import io.opentelemetry.exporter.internal.otlp.metrics.MetricsRequestMarshaler
+import io.opentelemetry.exporter.internal.otlp.traces.TraceRequestMarshaler
 import io.opentelemetry.sdk.common.CompletableResultCode
 import io.opentelemetry.sdk.common.InternalTelemetryVersion
 import io.opentelemetry.sdk.logs.SdkLoggerProvider
@@ -21,6 +22,10 @@ import io.opentelemetry.sdk.metrics.data.MetricData
 import io.opentelemetry.sdk.metrics.export.MetricExporter
 import io.opentelemetry.sdk.metrics.export.PeriodicMetricReader
 import io.opentelemetry.sdk.resources.Resource
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.data.SpanData
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor
+import io.opentelemetry.sdk.trace.export.SpanExporter
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
@@ -69,9 +74,10 @@ data class TelemetryLimits(
  * ```
  * Timber ─► TelemetryTree ─► SdkLoggerProvider ─► BatchLogRecordProcessor ─┐
  * PlaybackMeter ─► Meter ─► SdkMeterProvider ─► PeriodicMetricReader ──────┤ (memory only)
+ * OtelStreamTraces ─► Tracer ─► SdkTracerProvider ─► BatchSpanProcessor ───┤ (memory only)
  *                                                                          ▼
- *                         EdgeQueue (logs) / EdgeQueue (metrics) ── telemetry thread, every
- *                         flush interval: GET /v1/config, POST /v1/logs, POST /v1/metrics
+ *                 EdgeQueue (logs) / (metrics) / (spans) ── telemetry thread, every flush
+ *                 interval: GET /v1/config, POST /v1/logs, /v1/metrics, /v1/traces
  *                                   │ only after a send failed, and at teardown
  *                                   ▼
  *                                LogSpool (disk)
@@ -126,6 +132,20 @@ class Telemetry private constructor(
         now = now,
     )
 
+    // Spans are not gated by the log level: a connection trace is wanted exactly when the
+    // stream misbehaves, which is not when anyone has raised the level. Bounded instead — a
+    // reconnect loop makes a few spans a minute, so 500 is more than an hour of it.
+    private val spanQueue = EdgeQueue<SpanData>(
+        send = edge::postTraces,
+        marshal = ::marshalSpans,
+        maxItems = 500,
+        maxBatchItems = limits.maxBatchRecords,
+        maxBatchBytes = limits.maxBatchBytes,
+        baseBackoffMs = limits.defaultFlushIntervalMs,
+        maxBackoffMs = limits.maxBackoffMs,
+        now = now,
+    )
+
     private val spool: LogSpool? =
         if (limits.spoolEnabled && spoolDir != null) LogSpool(spoolDir, limits.spoolMaxBytes) else null
     private var lastSpoolWriteMs = Long.MIN_VALUE / 2
@@ -156,6 +176,14 @@ class Telemetry private constructor(
                 .build()
         )
         .build()
+
+    private val tracerProvider: SdkTracerProvider = SdkTracerProvider.builder()
+        .setResource(resource)
+        .addSpanProcessor(BatchSpanProcessor.builder(QueueSpanExporter(spanQueue)).build())
+        .build()
+
+    /** The stream's connection traces; [StreamTraceSink] says what and why. */
+    val streamTraces: StreamTraceSink = OtelStreamTraces(tracerProvider.get(INSTRUMENTATION_SCOPE))
 
     private val logger = loggerProvider.get(INSTRUMENTATION_SCOPE)
 
@@ -209,7 +237,7 @@ class Telemetry private constructor(
 
     /** Telemetry thread only. */
     private fun drainAll(ignoreBackoff: Boolean) {
-        val dropped = logQueue.takeDropped() + metricQueue.takeDropped()
+        val dropped = logQueue.takeDropped() + metricQueue.takeDropped() + spanQueue.takeDropped()
         if (dropped > 0) {
             // Through the logger, so it lands in the queue ahead of the next drain like any
             // other WARN — a gap in the store then says why it is there.
@@ -229,7 +257,8 @@ class Telemetry private constructor(
             logQueue.isEmpty()
         }
         metricQueue.drain(ignoreBackoff = ignoreBackoff)
-        report(logQueue.lastProblem ?: metricQueue.lastProblem ?: EdgeResult.Ok)
+        spanQueue.drain(ignoreBackoff = ignoreBackoff)
+        report(logQueue.lastProblem ?: metricQueue.lastProblem ?: spanQueue.lastProblem ?: EdgeResult.Ok)
         if (logsOk) spool?.clearIfWritten() else maybeSpool(force = false)
     }
 
@@ -315,7 +344,9 @@ class Telemetry private constructor(
     }
 
     private fun forceFlushSdk(timeoutMs: Long) {
-        CompletableResultCode.ofAll(listOf(loggerProvider.forceFlush(), meterProvider.forceFlush()))
+        CompletableResultCode.ofAll(
+            listOf(loggerProvider.forceFlush(), meterProvider.forceFlush(), tracerProvider.forceFlush())
+        )
             .join(timeoutMs, TimeUnit.MILLISECONDS)
     }
 
@@ -339,6 +370,16 @@ class Telemetry private constructor(
 
         override fun export(metrics: Collection<MetricData>): CompletableResultCode {
             queue.add(metrics)
+            return CompletableResultCode.ofSuccess()
+        }
+
+        override fun flush(): CompletableResultCode = CompletableResultCode.ofSuccess()
+        override fun shutdown(): CompletableResultCode = CompletableResultCode.ofSuccess()
+    }
+
+    private class QueueSpanExporter(private val queue: EdgeQueue<SpanData>) : SpanExporter {
+        override fun export(spans: Collection<SpanData>): CompletableResultCode {
+            queue.add(spans)
             return CompletableResultCode.ofSuccess()
         }
 
@@ -423,6 +464,10 @@ class Telemetry private constructor(
 
         internal fun marshalMetrics(metrics: List<MetricData>): ByteArray = ByteArrayOutputStream().also {
             MetricsRequestMarshaler.create(metrics).writeBinaryTo(it)
+        }.toByteArray()
+
+        internal fun marshalSpans(spans: List<SpanData>): ByteArray = ByteArrayOutputStream().also {
+            TraceRequestMarshaler.create(spans).writeBinaryTo(it)
         }.toByteArray()
     }
 }

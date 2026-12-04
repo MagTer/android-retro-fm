@@ -87,6 +87,13 @@ class EdgeClient internal constructor(
 
     fun postMetrics(body: ByteArray): EdgeResult = post("/v1/metrics", body)
 
+    /**
+     * Spans, to Tempo rather than the edge (home-server GRAFANA-STACK U9): the same host, an
+     * Exact Access path admitting the same service token, routed by the Gateway to Tempo with
+     * the tenant set there. The source key header goes along and is ignored.
+     */
+    fun postTraces(body: ByteArray): EdgeResult = post("/v1/traces", body)
+
     private fun Request.Builder.authorize(): Request.Builder = apply {
         header("Authorization", "Bearer $sourceKey")
         if (sendAccess) {

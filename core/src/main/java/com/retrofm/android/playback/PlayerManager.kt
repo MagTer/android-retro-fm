@@ -16,6 +16,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.PlayerTransferState
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.common.ForwardingPlayer
@@ -29,7 +30,12 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.google.android.gms.cast.framework.CastContext
 import com.retrofm.android.data.config.RetroFmConfig
 import com.retrofm.android.telemetry.PlaybackMeter
+import com.retrofm.android.telemetry.LoadEnd
 import com.retrofm.android.telemetry.PlaybackMetricSink
+import com.retrofm.android.telemetry.StreamTraceSink
+import com.retrofm.android.telemetry.selectHeaders
+import com.retrofm.android.telemetry.loadOpened
+import com.retrofm.android.telemetry.resolvedHostOf
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,6 +47,8 @@ class PlayerManager(
     context: Context,
     private val scope: CoroutineScope,
     metricSink: PlaybackMetricSink = PlaybackMetricSink.NONE,
+    /** The stream's connection traces, fed from [LoadEventListener] and `onPlayerError`. */
+    private val traceSink: StreamTraceSink = StreamTraceSink.NONE,
 ) {
     /**
      * The playback metrics, fed from [PlayerEventListener] — the one place that sees every
@@ -495,6 +503,33 @@ class PlayerManager(
      * the 4 KB ingest batches. The decisive fact — the status code — is on the WARN line above.
      */
     private inner class LoadEventListener : AnalyticsListener {
+        // Each load is also a span (StreamTraces.kt): the requested host here, the resolved
+        // host, status, headers, bytes and duration when it ends. Hosts only, never a URL.
+        override fun onLoadStarted(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            retryCount: Int
+        ) {
+            traceSink.loadStarted(loadEventInfo.loadTaskId, loadEventInfo.dataSpec.uri.host, retryCount)
+        }
+
+        override fun onLoadCompleted(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData
+        ) {
+            traceSink.loadEnded(loadEventInfo.loadTaskId, loadEnd("completed", loadEventInfo, null))
+        }
+
+        override fun onLoadCanceled(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData
+        ) {
+            traceSink.loadEnded(loadEventInfo.loadTaskId, loadEnd("canceled", loadEventInfo, null))
+        }
+
         override fun onLoadError(
             eventTime: AnalyticsListener.EventTime,
             loadEventInfo: LoadEventInfo,
@@ -502,6 +537,12 @@ class PlayerManager(
             error: IOException,
             wasCanceled: Boolean
         ) {
+            traceSink.loadEnded(
+                loadEventInfo.loadTaskId,
+                // Always "error": wasCanceled is true for the error the player gives up on
+                // (StreamTraces.kt, LoadEnd), which is the one the episode must keep.
+                loadEnd("error", loadEventInfo, error).copy(fatal = wasCanceled)
+            )
             Timber.tag(TAG).d(
                 "load error %s%s from %s after %d ms%s",
                 error.javaClass.simpleName,
@@ -511,6 +552,44 @@ class PlayerManager(
                 if (wasCanceled) " (canceled)" else ""
             )
         }
+    }
+
+    /**
+     * What a span needs from a load event. The error's own response headers win over the
+     * event's: on an HTTP refusal the event's map can be empty while the exception carries the
+     * refusing server's. [HttpDataSource.HttpDataSourceException.type] says whether it died
+     * OPENING (a refusal) or READING (the stream cut under the player).
+     */
+    private fun loadEnd(outcome: String, info: LoadEventInfo, error: IOException?): LoadEnd {
+        var invalid: HttpDataSource.InvalidResponseCodeException? = null
+        var http: HttpDataSource.HttpDataSourceException? = null
+        var dataSource: DataSourceException? = null
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth++ < MAX_CAUSE_DEPTH) {
+            if (invalid == null && cause is HttpDataSource.InvalidResponseCodeException) invalid = cause
+            if (http == null && cause is HttpDataSource.HttpDataSourceException) http = cause
+            if (dataSource == null && cause is DataSourceException) dataSource = cause
+            cause = cause.cause
+        }
+        val headers = invalid?.headerFields ?: info.responseHeaders
+        val phase = when (http?.type) {
+            HttpDataSource.HttpDataSourceException.TYPE_OPEN -> "OPEN"
+            HttpDataSource.HttpDataSourceException.TYPE_READ -> "READ"
+            HttpDataSource.HttpDataSourceException.TYPE_CLOSE -> "CLOSE"
+            else -> null
+        }
+        return LoadEnd(
+            outcome = outcome,
+            resolvedHost = resolvedHostOf(loadOpened(phase, info.bytesLoaded), info.uri.host),
+            httpStatus = invalid?.responseCode,
+            bytes = info.bytesLoaded,
+            loadMs = info.loadDurationMs,
+            errorType = error?.javaClass?.simpleName,
+            errorCode = dataSource?.let { PlaybackException.getErrorCodeName(it.reason) },
+            ioPhase = phase,
+            headers = selectHeaders(headers),
+        )
     }
 
     private fun describePlayer(p: Player): String =
@@ -682,6 +761,7 @@ class PlayerManager(
             )
             wasPlayingBeforeError = player.playWhenReady
             meter.playerError(error.errorCodeName, httpStatusOf(error))
+            traceSink.playerError(error.errorCodeName, httpStatusOf(error), reconnectAttempts, onRemoteRoute())
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 noteStreamAction("seek+prepare", "fell behind the live window")
                 player.seekToDefaultPosition()
