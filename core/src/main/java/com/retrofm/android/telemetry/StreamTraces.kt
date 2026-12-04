@@ -127,15 +127,11 @@ class OtelStreamTraces(
         if (episode != null && now() - episodeStartMs > maxEpisodeMs && loads.isEmpty()) {
             endEpisode("max_age", error = false)
         }
-        val parent = episode ?: tracer.spanBuilder("stream.episode").setNoParent().startSpan().also {
-            episode = it
-            episodeStartMs = now()
-            episodeLoads = 0
-        }
+        val parent = episode ?: startEpisode()
         episodeLoads++
         val span = tracer.spanBuilder("stream.load")
             .setParent(Context.root().with(parent))
-            .setAttribute(REQUESTED_HOST, requestedHost ?: "?")
+            .setAttribute(REQUESTED_HOST, requestedHost ?: NO_HOST)
             .setAttribute(RETRY, retryCount.toLong())
             .startSpan()
         loads[taskId] = span
@@ -152,18 +148,27 @@ class OtelStreamTraces(
         end.errorCode?.let { span.setAttribute(ERROR_CODE, it) }
         end.ioPhase?.let { span.setAttribute(IO_PHASE, it) }
         for ((k, v) in end.headers) span.setAttribute("http.response.header.$k", v)
-        if (end.outcome == "error") span.setStatus(StatusCode.ERROR, end.errorType ?: "error")
+        if (end.outcome == "error") span.setStatus(StatusCode.ERROR, end.errorType ?: "unknown, because the load reported no exception")
         span.end()
         if (end.outcome == "canceled" && loads.isEmpty()) endEpisode("stopped", error = false)
     }
 
     override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int) = synchronized(lock) {
-        val ep = episode ?: tracer.spanBuilder("stream.episode").setNoParent().startSpan().also { episode = it }
+        val ep = episode ?: startEpisode()
         ep.setAttribute(PLAYER_ERROR, errorCodeName)
         httpStatus?.let { ep.setAttribute(HTTP_STATUS, it.toLong()) }
         ep.setAttribute(RECONNECT_ATTEMPT, reconnectAttempt.toLong())
         endEpisode("player_error", error = true)
     }
+
+    // One place opens an episode, so its start time and load count are always reset with it: a
+    // player error arriving after the last episode closed used to inherit that one's count.
+    private fun startEpisode(): Span =
+        tracer.spanBuilder("stream.episode").setNoParent().startSpan().also {
+            episode = it
+            episodeStartMs = now()
+            episodeLoads = 0
+        }
 
     private fun endEpisode(reason: String, error: Boolean) {
         val ep = episode ?: return
@@ -175,6 +180,8 @@ class OtelStreamTraces(
     }
 
     internal companion object {
+        /** A request URI without a host: say so, rather than a placeholder that reads as a host. */
+        const val NO_HOST = "unknown, because the request URI had no host"
         val REQUESTED_HOST: AttributeKey<String> = AttributeKey.stringKey("stream.requested_host")
         val RESOLVED_HOST: AttributeKey<String> = AttributeKey.stringKey("stream.resolved_host")
         val RETRY: AttributeKey<Long> = AttributeKey.longKey("stream.retry")

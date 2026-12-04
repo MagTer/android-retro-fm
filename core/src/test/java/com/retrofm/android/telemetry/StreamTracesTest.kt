@@ -65,6 +65,23 @@ class StreamTracesTest {
     }
 
     @Test
+    fun `a player error with no episode open starts a fresh one, not the last one's count`() {
+        traces.loadStarted(1, "h", 0)
+        traces.loadEnded(1, LoadEnd("canceled", "h", null, 0, 5))
+        traces.playerError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", null, 3)
+        val errored = spans().filter { it.name == "stream.episode" }.single { it.str("stream.episode_end") == "player_error" }
+        assertEquals(0L, errored.num("stream.episode_loads"))
+    }
+
+    @Test
+    fun `a request with no host says why the host is unknown`() {
+        traces.loadStarted(1, null, 0)
+        traces.loadEnded(1, LoadEnd("canceled", null, null, 0, 5))
+        val load = spans().single { it.name == "stream.load" }
+        assertTrue(load.str("stream.requested_host")!!.startsWith("unknown, because"))
+    }
+
+    @Test
     fun `a start for a task still open supersedes it rather than leaking it`() {
         traces.loadStarted(1, "h", 0)
         traces.loadStarted(1, "h", 1)
