@@ -118,7 +118,7 @@ answered after Revma's 302, its status and `server`, how long the connection liv
 bytes it carried, and whether it died while opening or while reading. A log line holds pieces
 of that; a span holds all of it.
 
-- **What is sent** (`StreamTraces.kt`, fed from `PlayerManager`'s `LoadEventListener` and
+- **What is sent** (`StreamTraces.kt`, fed from `StreamLoadTracer` (on the local ExoPlayer) and `PlayerManager`'s
   `onPlayerError`):
   - `stream.episode`, the root of one trace. It opens at the first load when no episode is
     open, and ends when the player raises an error (`stream.episode_end=player_error`, status
