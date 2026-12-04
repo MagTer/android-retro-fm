@@ -538,7 +538,9 @@ class PlayerManager(
         ) {
             traceSink.loadEnded(
                 loadEventInfo.loadTaskId,
-                loadEnd(if (wasCanceled) "canceled" else "error", loadEventInfo, error)
+                // Always "error": wasCanceled is true for the error the player gives up on
+                // (StreamTraces.kt, LoadEnd), which is the one the episode must keep.
+                loadEnd("error", loadEventInfo, error).copy(fatal = wasCanceled)
             )
             Timber.tag(TAG).d(
                 "load error %s%s from %s after %d ms%s",

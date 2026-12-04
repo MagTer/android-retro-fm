@@ -74,6 +74,24 @@ class StreamTracesTest {
     }
 
     @Test
+    fun `the fatal load error stays in its episode, which the player error then ends`() {
+        // What Media3 sends when a bot guard answers 200 with HTML: one load error the player
+        // will not retry (wasCanceled true), then onPlayerError.
+        traces.loadStarted(1, "stream.rcs.revma.com", 0)
+        traces.loadEnded(1, LoadEnd("error", "n02-eu.rcs.revma.com", 200, 900, 300, errorType = "UnrecognizedInputFormatException", fatal = true))
+        traces.playerError("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED", null, 0)
+        val episodes = spans().filter { it.name == "stream.episode" }
+        assertEquals("one episode, not a stopped one plus an empty one", 1, episodes.size)
+        val ep = episodes.single()
+        assertEquals("player_error", ep.str("stream.episode_end"))
+        assertEquals(1L, ep.num("stream.episode_loads"))
+        val load = spans().single { it.name == "stream.load" }
+        assertEquals(ep.traceId, load.traceId)
+        assertEquals(StatusCode.ERROR, load.status.statusCode)
+        assertEquals(true, load.attributes.asMap().entries.first { it.key.key == "stream.fatal" }.value)
+    }
+
+    @Test
     fun `a request with no host says why the host is unknown`() {
         traces.loadStarted(1, null, 0)
         traces.loadEnded(1, LoadEnd("canceled", null, null, 0, 5))
@@ -108,6 +126,11 @@ class StreamTracesTest {
         assertEquals(80, h.getValue("retry-after").length)
         assertFalse(h.values.any { "SECRET" in it || "rj-" in it })
         assertEquals(403, statusFromHeaders(raw))
+        assertEquals(
+            "userinfo is skipped, never taken for the host",
+            "edge.example",
+            selectHeaders(mapOf("Location" to listOf("https://user:SECRET@edge.example/x")))["location_host"],
+        )
         assertNull(statusFromHeaders(mapOf("Server" to listOf("x"))))
     }
 }

@@ -40,7 +40,13 @@ interface StreamTraceSink {
 }
 
 /**
- * How one load ended. [outcome] is `completed`, `error` or `canceled`. A live progressive stream
+ * How one load ended. [outcome] is `completed`, `error` or `canceled`; `canceled` only from
+ * Media3's onLoadCanceled (playback stopped or the source was released). A load ERROR is always
+ * `error`, and [fatal] says whether the player gave up on it: Media3 1.10.1 reports
+ * `wasCanceled = !loadErrorAction.isRetry()` (read from ProgressiveMediaPeriod's bytecode,
+ * 2026-12-04), so the error the player raises arrives with wasCanceled true. Mapping that to
+ * `canceled` closed the failing episode as "stopped" and put the player error on an empty trace
+ * of its own, the case a bot guard's HTML answer produces. A live progressive stream
  * "completes" only when the server closes it, so a completed load with a short [loadMs] is itself
  * a finding. [ioPhase] is `OPEN`, `READ` or `CLOSE` when the error was a Media3
  * `HttpDataSourceException`: dying while READING is the stream being cut under the player,
@@ -56,6 +62,7 @@ data class LoadEnd(
     val errorCode: String? = null,
     val ioPhase: String? = null,
     val headers: Map<String, String> = emptyMap(),
+    val fatal: Boolean? = null,
 )
 
 /**
@@ -89,8 +96,9 @@ fun statusFromHeaders(raw: Map<out String?, List<String>>?): Int? =
     raw?.entries?.firstOrNull { it.key == null }?.value?.firstOrNull()
         ?.let { Regex("""^HTTP/\S+\s+(\d{3})""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
 
+// Skips any userinfo (`user:secret@`) before the host, so it can never become the host.
 private fun hostOf(url: String): String? =
-    Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#:@]+)""").find(url)?.groupValues?.get(1)
+    Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/?#@]*@)?([^/?#:@]+)""").find(url)?.groupValues?.get(1)
 
 private fun clean(v: String): String =
     v.filter { it >= ' ' && it != '\u007f' }.take(MAX_HEADER_VALUE)
@@ -147,6 +155,7 @@ class OtelStreamTraces(
         end.errorType?.let { span.setAttribute(ERROR_TYPE, it) }
         end.errorCode?.let { span.setAttribute(ERROR_CODE, it) }
         end.ioPhase?.let { span.setAttribute(IO_PHASE, it) }
+        end.fatal?.let { span.setAttribute(FATAL, it) }
         for ((k, v) in end.headers) span.setAttribute("http.response.header.$k", v)
         if (end.outcome == "error") span.setStatus(StatusCode.ERROR, end.errorType ?: "unknown, because the load reported no exception")
         span.end()
@@ -186,6 +195,7 @@ class OtelStreamTraces(
         val RESOLVED_HOST: AttributeKey<String> = AttributeKey.stringKey("stream.resolved_host")
         val RETRY: AttributeKey<Long> = AttributeKey.longKey("stream.retry")
         val OUTCOME: AttributeKey<String> = AttributeKey.stringKey("stream.outcome")
+        val FATAL: AttributeKey<Boolean> = AttributeKey.booleanKey("stream.fatal")
         val HTTP_STATUS: AttributeKey<Long> = AttributeKey.longKey("http.response.status_code")
         val BYTES: AttributeKey<Long> = AttributeKey.longKey("stream.bytes")
         val LOAD_MS: AttributeKey<Long> = AttributeKey.longKey("stream.load_ms")

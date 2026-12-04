@@ -123,12 +123,15 @@ of that; a span holds all of it.
   - `stream.episode`, the root of one trace. It opens at the first load when no episode is
     open, and ends when the player raises an error (`stream.episode_end=player_error`, status
     ERROR, `stream.player_error`, `http.response.status_code`, `stream.reconnect_attempt`), when
-    its last open load is canceled (`stopped`, i.e. playback stopped), or at the next load start
+    its last open load is canceled by Media3's onLoadCanceled (`stopped`: playback stopped),
+    or at the next load start
     once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
     `stream.resolved_host` (after it), `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
-    never reported as ended), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
+    never reported as ended), `stream.fatal` on an error (`true`: the error the player gave up
+    on, the one before `player_error`; Media3 reports it with `wasCanceled`, which is why it is
+    never mapped to `canceled`), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
     on an error `error.type`, `stream.error_code` (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live
     progressive stream, `completed` means **the server closed the connection**. A short
@@ -150,18 +153,18 @@ of that; a span holds all of it.
   redirect followed, the same service token). **home-server routes that path to Tempo, not
   to the telemetry edge.** An HTTPRoute sets the tenant `retro-fm`, the source key header goes
   along and is ignored, and the edge never sees a span. Read them in Grafana → Explore, datasource
-  **`traces-retro-fm`**, on `https://logs-lab.falle.se` (and `https://logs.falle.se` once
-  production has Tempo). TraceQL, for example:
+  **`traces-retro-fm`**, on `https://logs.falle.se` (production) and `https://logs-lab.falle.se`
+  (lab). TraceQL, for example:
   `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,
   `{ span.stream.io_phase = "READ" }`, `{ name = "stream.load" && span.stream.outcome = "completed" && span.stream.load_ms < 60000 }`.
   `telemetry-query` does not read traces.
-- **State as of home-server `origin/main` 305ef78 (2026-12-04):** Tempo and the
-  `traces-retro-fm` datasource are on the **lab only** (`clusters/lab/apps/telemetry`).
-  Production's `/v1/traces` needs U9's production half, an auth change on a live route that
-  waits for the operator's go-ahead. Until then, a build reporting to `ingest.falle.se` (every
-  CI release) has its span batches refused and dropped. Logs and metrics are unaffected (separate
-  queue and backoff), and the refusal shows in logcat only. Re-read the home-server tree rather
-  than trusting this line: `git -C ~/dev/home-server grep -l telemetry-tempo origin/main -- clusters/`.
+- **State as of home-server `origin/main` 53954dd (2026-12-04):** Tempo and the
+  `traces-retro-fm` datasource are on **both clusters**; production's `/v1/traces` was applied
+  and proven through Cloudflare that evening (home-server GRAFANA-STACK U9). Interim: Tempo's
+  storage is an emptyDir, so a restart of its pod loses the traces. If a span batch is refused,
+  logs and metrics are unaffected (separate queue and backoff) and the refusal shows in logcat
+  only. Re-read the home-server tree rather than trusting this line:
+  `git -C ~/dev/home-server grep -l telemetry-tempo origin/main -- clusters/`.
 - **Not yet seen in Grafana** from a device build (the U10 acceptance). That needs a build
   pointed at `ingest-lab.falle.se` and one stream played.
 
