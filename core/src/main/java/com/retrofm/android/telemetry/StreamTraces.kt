@@ -60,8 +60,12 @@ interface StreamTraceSink {
  * and the local player stops on a Cast transfer. A load ERROR is always
  * `error`, and [fatal] is Media3's `wasCanceled`, which 1.10.1 computes as
  * `!loadErrorAction.isRetry()` (ProgressiveMediaPeriod's bytecode, read 2026-12-04): `true`
- * means Media3 will not retry this load (a parser or format error, the case a bot guard's HTML
- * answer produces). It does NOT mark every give-up: a retried error (a 403, a 5xx, a timeout)
+ * means Media3 will not retry THIS load. It does NOT mean playback is over: a parser or format
+ * error (the case a bot guard's HTML answer produces) does end in a player error, but a stream
+ * cut while READING also arrives as `true` — on a stream of unknown length Media3 defers the
+ * retry and then starts a fresh load (retry count 0) and plays on, no player error
+ * (`StreamLoadTracerTest`, measured 2026-12-04; this KDoc said until then that `true` meant a
+ * parser or format error). Nor does it mark every give-up: a retried error (a 403, a 5xx, a timeout)
  * arrives as `false`, and once its error count passes the minimum retry count
  * `Loader.LoadTask.maybeThrowError` throws it to the player while the load waits to retry
  * (Loader$LoadTask's bytecode, same jar). So when the episode's `stream.player_error` is an IO
@@ -80,8 +84,13 @@ data class LoadEnd(
     /**
      * Only from Media3's `InvalidResponseCodeException`. A load that opened has none: Media3's
      * `DefaultHttpDataSource` refuses anything outside 200–299 with that exception (1.10.1
-     * bytecode), so an opened load was a 2xx, and the exact code is not exposed (its header map
-     * is a `NullFilteringHeadersMap`, which drops HttpURLConnection's status line).
+     * bytecode), so an opened load was a 2xx. Its header map is a `NullFilteringHeadersMap`,
+     * which drops HttpURLConnection's null-key status line from its keys, entries and `get`, but
+     * NOT from `values()`, where "HTTP/1.1 200 OK" still sits (`StreamLoadTracerTest`, measured
+     * 2026-12-04 on the JVM's HttpURLConnection; this KDoc said until then that the code was not
+     * exposed at all). Deliberately not read from there: it is a leak in a map meant to hide it,
+     * and using it would put a status on every opened load, changing what the attribute's
+     * presence has meant (a refusal) — a decision for the operator, not a fix.
      */
     val httpStatus: Int?,
     val bytes: Long,
