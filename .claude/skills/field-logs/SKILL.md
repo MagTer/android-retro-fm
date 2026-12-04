@@ -131,8 +131,10 @@ of that; a span holds all of it.
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
     e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a
-    timeout reads `false` even when it is the one the player finally gives up on, so the give-up
-    is the last `error` load before `player_error`, whatever its `stream.fatal`. Media3 reports
+    timeout reads `false` even when it is the one the player finally gives up on, so when the
+    episode's `stream.player_error` is an `ERROR_CODE_IO_*` code, the give-up is the last
+    `error` load before it, whatever its `stream.fatal`; a renderer or decoder error has no
+    load as its cause. Media3 reports
     `true` as `wasCanceled`, which is why an error is never mapped to `canceled`), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
     on an error `error.type`, `stream.error_code` (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live

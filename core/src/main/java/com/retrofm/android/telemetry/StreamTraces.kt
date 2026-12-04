@@ -48,8 +48,9 @@ interface StreamTraceSink {
  * answer produces). It does NOT mark every give-up: a retried error (a 403, a 5xx, a timeout)
  * arrives as `false`, and once its error count passes the minimum retry count
  * `Loader.LoadTask.maybeThrowError` throws it to the player while the load waits to retry
- * (same bytecode). So the last `error` load before `player_error` is the one the player gave up
- * on, whatever its [fatal]. Mapping wasCanceled to `canceled` had closed the failing episode as
+ * (Loader$LoadTask's bytecode, same jar). So when the episode's `stream.player_error` is an IO
+ * code, the last `error` load before it is the one the player gave up on, whatever its [fatal];
+ * a renderer or decoder error ends the episode too, and then no load is the cause. Mapping wasCanceled to `canceled` had closed the failing episode as
  * "stopped" and put the player error on an empty trace of its own. A live progressive stream
  * "completes" only when the server closes it, so a completed load with a short [loadMs] is itself
  * a finding. [ioPhase] is `OPEN`, `READ` or `CLOSE` when the error was a Media3
