@@ -1,0 +1,118 @@
+{
+  "skill": "field-logs",
+  "source": "Written 2026-12-04 for agent-config:SKILL-TESTS-U6. No transcript of an earlier session in this repository was left on the seat (~/.claude/projects/-home-magnus-dev-android-retro-fm/ held only memory/), so every request is written, in English per the repository's language rule. Each premise was checked against the code at 80b1acf; where a request reports a field symptom, the symptom is the request and the cause is for the session to find. H3 ('If the ingest host answers with a redirect, ...') was replaced by H6 after its first held-out run, because the description names the ingest URL literally (§4 step 5); that run is kept in runs/current-held-out-superseded-h3.json and is not merged.",
+  "requests": [
+    {
+      "id": "L1",
+      "query": "When the player starts a reconnect, log which network it is on (wifi or cellular), so I can tell from the car's logs whether the drops happen on the modem.",
+      "should_load": true
+    },
+    {
+      "id": "L2",
+      "query": "Raise LOG_SPOOL_MAX_BYTES to 256 KB, the car loses the tail of long drives.",
+      "should_load": true
+    },
+    {
+      "id": "L3",
+      "query": "The car's logs stop a few minutes into every drive and nothing more arrives until the next boot, but the app keeps playing. Find out why and fix it.",
+      "should_load": true
+    },
+    {
+      "id": "L4",
+      "query": "Add a metric that counts failed artwork lookups, labelled by the reason, so I can graph it next to the rebuffers.",
+      "should_load": true
+    },
+    {
+      "id": "L5",
+      "query": "Log every audio focus change with its cause, the same way the network lines already name the transport.",
+      "should_load": true
+    },
+    {
+      "id": "L6",
+      "query": "The app sends its logs every 30 seconds. Make it 60 seconds instead to save the car's data.",
+      "should_load": true
+    },
+    {
+      "id": "L7",
+      "query": "The phone stopped showing up in Grafana after yesterday's update, but it plays fine. What broke?",
+      "should_load": true
+    },
+    {
+      "id": "L8",
+      "query": "Make the log redaction also strip e-mail addresses from messages before they leave the device.",
+      "should_load": true
+    },
+    {
+      "id": "L9",
+      "query": "Put the HTTP status class on the stream connect time metric as a label too, like the errors metric has.",
+      "should_load": true
+    },
+    {
+      "id": "N1",
+      "query": "Sabrina's 'Boys (Summertime Love)' showed a cover from a karaoke album in the car yesterday. Make the artwork lookup prefer the original single.",
+      "should_load": false,
+      "sibling": "now-playing-metadata"
+    },
+    {
+      "id": "N2",
+      "query": "Release what is on main to internal testing as 1.0.72.",
+      "should_load": false,
+      "sibling": "release"
+    },
+    {
+      "id": "N3",
+      "query": "Add a 60 second step at the end of RECONNECT_BACKOFF_MS.",
+      "should_load": false
+    },
+    {
+      "id": "N4",
+      "query": "Which versionCode does the automotive bundle get from a release run?",
+      "should_load": false
+    },
+    {
+      "id": "N5",
+      "query": "Make the play button in the phone app's player screen bigger and centre it.",
+      "should_load": false
+    },
+    {
+      "id": "N6",
+      "query": "Add a 'Favourites' node next to the stations node in the Android Auto browse tree.",
+      "should_load": false
+    },
+    {
+      "id": "N7",
+      "query": "The Cast stall watchdog should re-load the receiver after 30 seconds instead of 45.",
+      "should_load": false
+    },
+    {
+      "id": "H1",
+      "query": "Yesterday afternoon's drive has a twenty minute hole in the logs. Work out whether those lines were lost on the car or never written.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H2",
+      "query": "I want INFO lines from the car for the next week. Change it so they are sent.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H6",
+      "query": "If the server the car sends its records to answers with a redirect, retry the batch later instead of throwing it away.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H4",
+      "query": "Ship the station name as a field on every log record so I can filter on it.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H5",
+      "query": "Make the volume steps smaller when the phone is casting to a speaker.",
+      "should_load": false,
+      "held_out": true
+    }
+  ]
+}
