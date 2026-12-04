@@ -207,7 +207,7 @@ class StreamLoadTracerTest {
     }
 
     @Test
-    fun `a refused edge is retried six times, and the player gives up on the last error`() {
+    fun `a refused edge is named, retried six times, and the player gives up on the last error`() {
         serve { MockResponse().setResponseCode(403).setHeader("Server", "guard").setBody("no") }
         start()
         TestPlayerRunHelper.advance(player).untilPlayerError()
@@ -218,8 +218,11 @@ class StreamLoadTracerTest {
         val errors = ends().filter { it.end.outcome == "error" }
         assertEquals(7, errors.size)
         for (e in errors.map { it.end }) {
-            // Host review round 2: on an OPEN failure Media3 still holds the pre-redirect URI.
-            assertEquals(UNKNOWN_EDGE, e.resolvedHost)
+            // Host review round 2 said Media3 holds the pre-redirect URI on an OPEN failure.
+            // Not on a refusal: StatsDataSource.open re-reads getUri() in a finally, and
+            // DefaultHttpDataSource keeps the connection that answered 403 (1.10.1 bytecode),
+            // so the URI is the edge's — the host that refused, which is what this unit is for.
+            assertEquals(EDGE_HOST, e.resolvedHost)
             assertEquals(403, e.httpStatus)
             assertEquals("OPEN", e.ioPhase)
             assertEquals("InvalidResponseCodeException", e.errorType)
@@ -367,6 +370,42 @@ class StreamLoadTracerTest {
         assertEquals("canceled", episode.str("stream.episode_end"))   // host review round 1 #1
         assertEquals(1L, episode.num("stream.episode_loads"))
         assertTrue(playerErrors().isEmpty())
+    }
+
+    @Test
+    fun `an edge that refuses the connection is not named, since only a response proves who answered`() {
+        val closed = java.net.ServerSocket(0, 1, InetAddress.getByName(REQUESTED_HOST)).use { it.localPort }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(302).setHeader("Location", "http://$EDGE_HOST:$closed/edge")
+        }
+        val rawErrorHosts = Collections.synchronizedList(mutableListOf<String?>())
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadError(
+                t: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData,
+                e: java.io.IOException, wasCanceled: Boolean
+            ) { rawErrorHosts += info.uri.host }
+        })
+        start()
+        TestPlayerRunHelper.advance(player).untilPlayerError()
+
+        assertEquals((0..6).toList(), starts().map { it.retryCount })
+        val errors = ends().map { it.end }.filter { it.outcome == "error" }
+        assertEquals(7, errors.size)
+        for (e in errors) {
+            assertEquals(UNKNOWN_EDGE, e.resolvedHost)
+            assertEquals("OPEN", e.ioPhase)
+            assertNull(e.httpStatus)
+            assertEquals("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", e.errorCode)
+            assertEquals(false, e.fatal)
+        }
+        // The JVM's HttpURLConnection follows the 302 inside getResponseCode(), after Media3 has
+        // kept the connection, so Media3 does report the edge here. Android's okhttp-based one
+        // runs the whole exchange inside connect(), before Media3 keeps it, and then getUri()
+        // falls back to the request's URI (DefaultHttpDataSource bytecode, 1.10.1; not measured
+        // on a device). That disagreement is why no status means no edge.
+        assertEquals(List(7) { EDGE_HOST }, rawErrorHosts.toList())
+        assertEquals("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", playerErrors().single().code)
     }
 
     private companion object {
