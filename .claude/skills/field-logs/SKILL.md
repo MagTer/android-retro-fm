@@ -139,7 +139,10 @@ of that; a span holds all of it.
     open; `StreamLoadTracerTest` measured otherwise), `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
-    e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a
+    e.g. a parser or format error such as an HTML answer, which ends in a player error; but also a
+    stream cut while READING, after which Media3 starts a fresh load (retry 0, same episode) and
+    plays on, so `fatal=true` does NOT mean the episode died: measured 2026-12-04 by
+    `StreamLoadTracerTest`, where this line had said only parser or format errors; a retried error such as a 403 or a
     timeout reads `false` even when it is the one the player finally gives up on, so when the
     episode's `stream.player_error` is an `ERROR_CODE_IO_*` code, the give-up is the last
     `error` load before it, whatever its `stream.fatal`; a renderer or decoder error has no
@@ -148,7 +151,8 @@ of that; a span holds all of it.
     `span.stream.route = "local"` for the phone's or the car's own connection failures. Media3 reports
     `true` as `wasCanceled`, which is why an error is never mapped to `canceled`),
     `http.response.status_code` (only on a refusal: a load that opened was a 2xx, since Media3
-    refuses anything else, and does not expose the exact code), `stream.bytes`, `stream.load_ms`, and
+    refuses anything else; its exact code survives only in the `values()` of a header map meant
+    to hide it, and is deliberately not read from there, see `LoadEnd.httpStatus`), `stream.bytes`, `stream.load_ms`, and
     on an error `error.type`, `stream.error_code` (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live
     progressive stream, `completed` means **the server closed the connection**. A short
