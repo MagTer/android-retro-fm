@@ -232,7 +232,7 @@ class TelemetryTest {
         val t = start()
         t.streamTraces.loadStarted(7, "stream.rcs.revma.com", 0)
         t.streamTraces.loadEnded(
-            7, LoadEnd("error", UNKNOWN_EDGE, 403, bytes = 0, loadMs = 120, errorType = "InvalidResponseCodeException", ioPhase = "OPEN")
+            7, LoadEnd("error", "n02-us1.rcs.revma.com", 403, bytes = 0, loadMs = 120, errorType = "InvalidResponseCodeException", ioPhase = "OPEN")
         )
         t.streamTraces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 0, remote = false)
         t.flush()
@@ -245,7 +245,7 @@ class TelemetryTest {
         val load = spans.first { it.name == "stream.load" }
         val attrs = load.attributesList.associate { it.key to it.value }
         assertEquals(403L, attrs.getValue("http.response.status_code").intValue)
-        assertEquals(UNKNOWN_EDGE, attrs.getValue("stream.resolved_host").stringValue)
+        assertEquals("n02-us1.rcs.revma.com", attrs.getValue("stream.resolved_host").stringValue)
         assertEquals("OPEN", attrs.getValue("stream.io_phase").stringValue)
     }
 

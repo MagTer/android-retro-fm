@@ -34,7 +34,7 @@ import com.retrofm.android.telemetry.LoadEnd
 import com.retrofm.android.telemetry.PlaybackMetricSink
 import com.retrofm.android.telemetry.StreamTraceSink
 import com.retrofm.android.telemetry.selectHeaders
-import com.retrofm.android.telemetry.loadOpened
+import com.retrofm.android.telemetry.ioErrorName
 import com.retrofm.android.telemetry.resolvedHostOf
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -545,7 +545,7 @@ class PlayerManager(
             )
             Timber.tag(TAG).d(
                 "load error %s%s from %s after %d ms%s",
-                error.javaClass.simpleName,
+                ioErrorName(error),
                 describeHttpStatus(error),
                 loadEventInfo.uri.host ?: "?",
                 loadEventInfo.loadDurationMs,
@@ -581,11 +581,11 @@ class PlayerManager(
         }
         return LoadEnd(
             outcome = outcome,
-            resolvedHost = resolvedHostOf(loadOpened(phase, info.bytesLoaded), info.uri.host),
+            resolvedHost = resolvedHostOf(outcome, info.bytesLoaded, info.uri.host),
             httpStatus = invalid?.responseCode,
             bytes = info.bytesLoaded,
             loadMs = info.loadDurationMs,
-            errorType = error?.javaClass?.simpleName,
+            errorType = error?.let(::ioErrorName),
             errorCode = dataSource?.let { PlaybackException.getErrorCodeName(it.reason) },
             ioPhase = phase,
             headers = selectHeaders(headers),
