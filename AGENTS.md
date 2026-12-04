@@ -15,7 +15,7 @@ what is here binds every task.
 | Skill | Load it when |
 |---|---|
 | `now-playing-metadata` | changing or debugging the track title, artist or cover: the stream and its ICY `StreamTitle`, iTunes artwork scoring, the `retrofm.se` page fallback, end-of-track and freeze timing, and the station probes already run so nobody re-runs them |
-| `field-logs` | reading the car's or phone's field logs and metrics, or changing a log line, a metric or anything under `core/.../telemetry/` |
+| `field-logs` | reading the car's or phone's field logs, metrics and stream traces, or changing a log line, a metric, a span or anything under `core/.../telemetry/` |
 
 Until 2026-11-01 both were sections of `CLAUDE.md`, which loaded on every turn (`git show
 dce7c09:CLAUDE.md`, "Now-playing metadata" and "Field logs").
@@ -256,7 +256,9 @@ Releases go out through GitHub Actions, not manual Play Console uploads:
   out the Blazor circuit (`now-playing-metadata` skill, "retrofm.se: dead ends"). It sits under the same licensing caveat as ad muting, above.
 - **Log hygiene is a wire contract.** Field logs leave the device via OpenTelemetry (Timber +
   `TelemetryTree`, so every Timber call site is on the wire); never log tokens, credentialed
-  URLs, or PII. Reviewed across all call sites 2026-10-04.
+  URLs, or PII. Reviewed across all call sites 2026-10-04. Stream spans (since 2026-12-04,
+  `StreamTraces.kt`) are on the same wire and carry hosts only, never a URL. Their response
+  headers pass `selectHeaders`, the one filter (`field-logs` skill, "Stream traces").
 - Live stream: reconnect retries indefinitely while playback is wanted and recovers on *validated*
   internet (`NET_CAPABILITY_VALIDATED`), reopening at the live edge — no stale buffer, no hard
   give-up. Don't reintroduce a fixed reconnect cap.

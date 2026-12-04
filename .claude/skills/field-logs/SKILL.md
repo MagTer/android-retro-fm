@@ -1,6 +1,6 @@
 ---
 name: field-logs
-description: How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry edge, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line or metric, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.
+description: How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry edge, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.
 ---
 
 ## Field logs
@@ -108,6 +108,62 @@ moved over, or a property of the edge contract:
   `otel.sdk.metric_reader.collection.duration`, which the edge drops as undeclared (its v0.2.0
   log named it). Pinned to LEGACY; `TelemetryTest` flushes twice, because the self-metric
   first appears in the export AFTER a collection, which is how a one-flush test passed.
+
+### Stream traces (Tempo)
+
+Added 2026-12-04 (home-server `docs/planning/GRAFANA-STACK-DESIGN.md`, U9 + U10) because the
+stream "works for a while and then dies" and the operator suspects a bot guard on Revma's CDN
+(operator, 2026-12-04). Whether that is so is decided **per connection**: which edge host
+answered after Revma's 302, its status and `server`, how long the connection lived and how many
+bytes it carried, and whether it died while opening or while reading. A log line holds pieces
+of that; a span holds all of it.
+
+- **What is sent** (`StreamTraces.kt`, fed from `PlayerManager`'s `LoadEventListener` and
+  `onPlayerError`):
+  - `stream.episode`, the root of one trace. It opens at the first load when no episode is
+    open, and ends when the player raises an error (`stream.episode_end=player_error`, status
+    ERROR, `stream.player_error`, `http.response.status_code`, `stream.reconnect_attempt`), when
+    its last open load is canceled (`stopped`, i.e. playback stopped), or at the next load start
+    once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
+  - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
+    `stream.resolved_host` (after it), `stream.retry`, `stream.outcome`
+    (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
+    never reported as ended), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
+    on an error `error.type`, `stream.error_code` (Media3's error-code name) and
+    `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live
+    progressive stream, `completed` means **the server closed the connection**. A short
+    `stream.load_ms` on a completed load is itself a finding.
+  - A few response headers as `http.response.header.<name>`: `server`, `content-type`,
+    `retry-after`, `via`, `x-cache`, `icy-name`, each cut to 80 characters with control characters
+    removed. `cf-ray` and `x-amz-cf-id` become `present` (which CDN, not which request), and
+    `location` becomes `location_host`.
+  - **Never a URL, a cookie or the source key.** The edge URL carries a token (`rj-tok`).
+    `selectHeaders` is the one filter. `StreamTracesTest` pins it, and its canaries (`location`
+    kept whole, `set-cookie` kept, the `cf-ray` value kept, no length cap) each went red.
+  - An absent attribute means the load did not report it. Where a value is missing but expected,
+    it says why: a request without a host reads `unknown, because the request URI had no host`.
+- **Not gated by the log level.** A connection trace is wanted exactly when the stream
+  misbehaves, which is not when anyone has raised the level. Spans go to their own `EdgeQueue`
+  (500 spans, memory only, never spooled). Its drops are counted in the same `telemetry buffer
+  overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
+- **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
+  redirect followed, the same service token). **home-server routes that path to Tempo, not
+  to the telemetry edge.** An HTTPRoute sets the tenant `retro-fm`, the source key header goes
+  along and is ignored, and the edge never sees a span. Read them in Grafana → Explore, datasource
+  **`traces-retro-fm`**, on `https://logs-lab.falle.se` (and `https://logs.falle.se` once
+  production has Tempo). TraceQL, for example:
+  `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,
+  `{ span.stream.io_phase = "READ" }`, `{ name = "stream.load" && span.stream.outcome = "completed" && span.stream.load_ms < 60000 }`.
+  `telemetry-query` does not read traces.
+- **State as of home-server `origin/main` 305ef78 (2026-12-04):** Tempo and the
+  `traces-retro-fm` datasource are on the **lab only** (`clusters/lab/apps/telemetry`).
+  Production's `/v1/traces` needs U9's production half, an auth change on a live route that
+  waits for the operator's go-ahead. Until then, a build reporting to `ingest.falle.se` (every
+  CI release) has its span batches refused and dropped. Logs and metrics are unaffected (separate
+  queue and backoff), and the refusal shows in logcat only. Re-read the home-server tree rather
+  than trusting this line: `git -C ~/dev/home-server grep -l telemetry-tempo origin/main -- clusters/`.
+- **Not yet seen in Grafana** from a device build (the U10 acceptance). That needs a build
+  pointed at `ingest-lab.falle.se` and one stream played.
 
 Lessons from the old pipeline, kept because the mechanisms still apply:
 
