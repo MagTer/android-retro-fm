@@ -129,8 +129,10 @@ of that; a span holds all of it.
     or at the next load start
     once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
-    `stream.resolved_host` (after it, and only for a load that opened: on a failure while
-    opening, Media3 still reports the pre-redirect URI, so it reads `unknown, because Media3
+    `stream.resolved_host` (after it, and only for a load that opened, `loadOpened`: not when it
+    failed while OPENING, nor when it was canceled before carrying any bytes; a parser error on
+    an HTML answer after a good open DOES name the edge. Otherwise Media3 still reports the
+    pre-redirect URI, so it reads `unknown, because Media3
     reports the pre-redirect URI when the open fails`), `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,

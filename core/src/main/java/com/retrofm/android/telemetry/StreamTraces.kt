@@ -110,13 +110,29 @@ fun selectHeaders(raw: Map<out String?, List<String>>?): Map<String, String> {
  * Revma's 302) only when the open succeeds (read from the 1.10.1 bytecode, 2026-12-04, after
  * the host review found it). So on an error raised while opening, [uriHost] is the host before
  * the redirect, and reporting it as the edge would be confidently wrong: it says why instead.
- * [opened] is true for a load that completed or was canceled, and for an error raised while
- * READING or CLOSING.
+ * [opened] comes from [loadOpened].
  */
 fun resolvedHostOf(opened: Boolean, uriHost: String?): String = when {
     !opened -> UNKNOWN_EDGE
     uriHost.isNullOrBlank() -> "unknown, because the opened URI had no host"
     else -> uriHost
+}
+
+/**
+ * Whether a load got past `open()`, which decides whether its URI is the edge's. From what the
+ * load event carries, since Media3 does not say it directly:
+ *  - an `HttpDataSourceException` raised while OPENING: it did not open;
+ *  - one raised while READING or CLOSING: it did;
+ *  - anything else (completed, canceled, or a non-HTTP error such as the parser's
+ *    `UnrecognizedInputFormatException`, which an HTML answer from a bot guard produces after a
+ *    successful open): it opened if it carried bytes. A cancel can arrive while the load thread
+ *    is still inside `open()` (Loader.LoadTask.cancel reports at once), and then it has none.
+ * Found by the host review of 2026-12-04, round 3, after the first rule missed both cases.
+ */
+fun loadOpened(ioPhase: String?, bytesLoaded: Long): Boolean = when (ioPhase) {
+    "OPEN" -> false
+    "READ", "CLOSE" -> true
+    else -> bytesLoaded > 0
 }
 
 const val UNKNOWN_EDGE = "unknown, because Media3 reports the pre-redirect URI when the open fails"

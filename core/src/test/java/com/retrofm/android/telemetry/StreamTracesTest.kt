@@ -119,6 +119,17 @@ class StreamTracesTest {
     }
 
     @Test
+    fun `a load opened unless it failed opening or carried no bytes`() {
+        assertFalse(loadOpened("OPEN", 0))
+        assertTrue(loadOpened("READ", 0))
+        assertTrue(loadOpened("CLOSE", 12))
+        // The bot-guard case: an HTML 200 opened, then the parser refused it (no HTTP phase).
+        assertTrue(loadOpened(null, 900))
+        // Canceled while still inside open(): nothing read, the URI is still the pre-redirect one.
+        assertFalse(loadOpened(null, 0))
+    }
+
+    @Test
     fun `the edge host is only claimed for a load that opened`() {
         assertEquals("n02-eu.rcs.revma.com", resolvedHostOf(opened = true, uriHost = "n02-eu.rcs.revma.com"))
         // On an OPEN failure Media3's URI is still the pre-redirect one; never report it as the edge.
