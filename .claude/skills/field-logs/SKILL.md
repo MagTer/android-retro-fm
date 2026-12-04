@@ -129,9 +129,11 @@ of that; a span holds all of it.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
     `stream.resolved_host` (after it), `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
-    never reported as ended), `stream.fatal` on an error (`true`: the error the player gave up
-    on, the one before `player_error`; Media3 reports it with `wasCanceled`, which is why it is
-    never mapped to `canceled`), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
+    never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
+    e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a
+    timeout reads `false` even when it is the one the player finally gives up on, so the give-up
+    is the last `error` load before `player_error`, whatever its `stream.fatal`. Media3 reports
+    `true` as `wasCanceled`, which is why an error is never mapped to `canceled`), `http.response.status_code`, `stream.bytes`, `stream.load_ms`, and
     on an error `error.type`, `stream.error_code` (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live
     progressive stream, `completed` means **the server closed the connection**. A short
@@ -160,7 +162,8 @@ of that; a span holds all of it.
   `telemetry-query` does not read traces.
 - **State as of home-server `origin/main` 53954dd (2026-12-04):** Tempo and the
   `traces-retro-fm` datasource are on **both clusters**; production's `/v1/traces` was applied
-  and proven through Cloudflare that evening (home-server GRAFANA-STACK U9). Interim: Tempo's
+  and measured end to end through Cloudflare that evening by the conducting session (anonymous
+  302, a spoofed tenant landing under `retro-fm`). Interim: Tempo's
   storage is an emptyDir, so a restart of its pod loses the traces. If a span batch is refused,
   logs and metrics are unaffected (separate queue and backoff) and the refusal shows in logcat
   only. Re-read the home-server tree rather than trusting this line:

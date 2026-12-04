@@ -42,11 +42,15 @@ interface StreamTraceSink {
 /**
  * How one load ended. [outcome] is `completed`, `error` or `canceled`; `canceled` only from
  * Media3's onLoadCanceled (playback stopped or the source was released). A load ERROR is always
- * `error`, and [fatal] says whether the player gave up on it: Media3 1.10.1 reports
- * `wasCanceled = !loadErrorAction.isRetry()` (read from ProgressiveMediaPeriod's bytecode,
- * 2026-12-04), so the error the player raises arrives with wasCanceled true. Mapping that to
- * `canceled` closed the failing episode as "stopped" and put the player error on an empty trace
- * of its own, the case a bot guard's HTML answer produces. A live progressive stream
+ * `error`, and [fatal] is Media3's `wasCanceled`, which 1.10.1 computes as
+ * `!loadErrorAction.isRetry()` (ProgressiveMediaPeriod's bytecode, read 2026-12-04): `true`
+ * means Media3 will not retry this load (a parser or format error, the case a bot guard's HTML
+ * answer produces). It does NOT mark every give-up: a retried error (a 403, a 5xx, a timeout)
+ * arrives as `false`, and once its error count passes the minimum retry count
+ * `Loader.LoadTask.maybeThrowError` throws it to the player while the load waits to retry
+ * (same bytecode). So the last `error` load before `player_error` is the one the player gave up
+ * on, whatever its [fatal]. Mapping wasCanceled to `canceled` had closed the failing episode as
+ * "stopped" and put the player error on an empty trace of its own. A live progressive stream
  * "completes" only when the server closes it, so a completed load with a short [loadMs] is itself
  * a finding. [ioPhase] is `OPEN`, `READ` or `CLOSE` when the error was a Media3
  * `HttpDataSourceException`: dying while READING is the stream being cut under the player,
