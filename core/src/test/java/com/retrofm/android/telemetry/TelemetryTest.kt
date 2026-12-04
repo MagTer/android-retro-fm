@@ -2,6 +2,7 @@ package com.retrofm.android.telemetry
 
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest
 import io.opentelemetry.proto.logs.v1.LogRecord
 import io.opentelemetry.sdk.resources.Resource
 import java.io.File
@@ -40,6 +41,7 @@ class TelemetryTest {
     @Volatile private var postStatus = 200
     private val logBodies: MutableList<ExportLogsServiceRequest> = Collections.synchronizedList(mutableListOf())
     private val metricBodies: MutableList<ExportMetricsServiceRequest> = Collections.synchronizedList(mutableListOf())
+    private val traceBodies: MutableList<ExportTraceServiceRequest> = Collections.synchronizedList(mutableListOf())
 
     @Before
     fun setUp() {
@@ -54,6 +56,9 @@ class TelemetryTest {
                 }
                 "/v1/metrics" -> MockResponse().setResponseCode(postStatus).also {
                     if (postStatus == 200) metricBodies += ExportMetricsServiceRequest.parseFrom(gunzip(request))
+                }
+                "/v1/traces" -> MockResponse().setResponseCode(postStatus).also {
+                    if (postStatus == 200) traceBodies += ExportTraceServiceRequest.parseFrom(gunzip(request))
                 }
                 else -> MockResponse().setResponseCode(404)
             }
@@ -220,6 +225,29 @@ class TelemetryTest {
     }
 
     // --- metrics -----------------------------------------------------------------------------
+
+    @Test
+    fun `a stream episode reaches POST v1 traces as one trace, whatever the log level`() = runBlocking {
+        level = "WARN"
+        val t = start()
+        t.streamTraces.loadStarted(7, "stream.rcs.revma.com", 0)
+        t.streamTraces.loadEnded(
+            7, LoadEnd("error", "n02-eu.example", 403, bytes = 0, loadMs = 120, errorType = "InvalidResponseCodeException", ioPhase = "OPEN")
+        )
+        t.streamTraces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 0)
+        t.flush()
+
+        val spans = synchronized(traceBodies) {
+            traceBodies.flatMap { r -> r.resourceSpansList.flatMap { rs -> rs.scopeSpansList.flatMap { it.spansList } } }
+        }
+        assertEquals(setOf("stream.episode", "stream.load"), spans.map { it.name }.toSet())
+        assertEquals("one trace for the episode", 1, spans.map { it.traceId }.toSet().size)
+        val load = spans.first { it.name == "stream.load" }
+        val attrs = load.attributesList.associate { it.key to it.value }
+        assertEquals(403L, attrs.getValue("http.response.status_code").intValue)
+        assertEquals("n02-eu.example", attrs.getValue("stream.resolved_host").stringValue)
+        assertEquals("OPEN", attrs.getValue("stream.io_phase").stringValue)
+    }
 
     @Test
     fun `the three declared metric names, and only those, reach the edge`() = runBlocking {

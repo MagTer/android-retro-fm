@@ -1,0 +1,193 @@
+package com.retrofm.android.telemetry
+
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.trace.Span
+import io.opentelemetry.api.trace.StatusCode
+import io.opentelemetry.api.trace.Tracer
+import io.opentelemetry.context.Context
+
+/**
+ * Where the stream's connection traces go (home-server GRAFANA-STACK U10). Telemetry provides
+ * the OpenTelemetry-backed one; with telemetry off it is [NONE] and nothing is recorded.
+ *
+ * Why traces at all: the stream "works for a while and then dies" (operator, 2026-12-04), and
+ * the questions that decides are per connection — which edge host answered after the 302, what
+ * status and server it gave, how long the connection lived and how many bytes it carried before
+ * it ended, and whether it died while OPENING or while READING. A log line per event carries
+ * pieces of that; a span per load carries all of it, with its duration, under one trace per
+ * episode.
+ *
+ * NEVER a URL: the edge URL carries a short-lived token. Hosts only, and a fixed set of response
+ * headers whose values are bounded and cleaned ([selectHeaders]).
+ */
+interface StreamTraceSink {
+    /** Media3 started loading task [taskId] from [requestedHost] (the URL before any redirect). */
+    fun loadStarted(taskId: Long, requestedHost: String?, retryCount: Int)
+
+    /** Task [taskId] ended, however it ended. */
+    fun loadEnded(taskId: Long, end: LoadEnd)
+
+    /** The player gave up and raised an error; the episode ends here. */
+    fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int)
+
+    companion object {
+        val NONE = object : StreamTraceSink {
+            override fun loadStarted(taskId: Long, requestedHost: String?, retryCount: Int) = Unit
+            override fun loadEnded(taskId: Long, end: LoadEnd) = Unit
+            override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int) = Unit
+        }
+    }
+}
+
+/**
+ * How one load ended. [outcome] is `completed`, `error` or `canceled`. A live progressive stream
+ * "completes" only when the server closes it, so a completed load with a short [loadMs] is itself
+ * a finding. [ioPhase] is `OPEN`, `READ` or `CLOSE` when the error was a Media3
+ * `HttpDataSourceException`: dying while READING is the stream being cut under the player,
+ * while OPENING is a refusal.
+ */
+data class LoadEnd(
+    val outcome: String,
+    val resolvedHost: String?,
+    val httpStatus: Int?,
+    val bytes: Long,
+    val loadMs: Long,
+    val errorType: String? = null,
+    val errorCode: String? = null,
+    val ioPhase: String? = null,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+/**
+ * The response headers worth having on a span, from a Media3/HttpURLConnection header map.
+ * Names are matched case-insensitively and written lower-case; each value is cut to
+ * [MAX_HEADER_VALUE] characters and stripped of control characters. `cf-ray` and `x-amz-cf-id`
+ * are reduced to "present": the value identifies a request, the presence identifies the CDN.
+ * `location` is reduced to its host, because the redirect target carries the token.
+ */
+fun selectHeaders(raw: Map<out String?, List<String>>?): Map<String, String> {
+    if (raw.isNullOrEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, String>()
+    for ((name, values) in raw) {
+        val key = name?.lowercase() ?: continue
+        val value = values.firstOrNull() ?: continue
+        when (key) {
+            in KEPT_HEADERS -> out[key] = clean(value)
+            in PRESENCE_HEADERS -> out[key] = "present"
+            "location" -> hostOf(value)?.let { out["location_host"] = clean(it) }
+        }
+    }
+    return out
+}
+
+/**
+ * The status code from HttpURLConnection's status line, which it files under a null name.
+ * `out`-projected keys: Media3 declares its maps' keys non-null, and the status line's null key
+ * arrives anyway, so the entry is found by comparison rather than `get(null)`.
+ */
+fun statusFromHeaders(raw: Map<out String?, List<String>>?): Int? =
+    raw?.entries?.firstOrNull { it.key == null }?.value?.firstOrNull()
+        ?.let { Regex("""^HTTP/\S+\s+(\d{3})""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+
+private fun hostOf(url: String): String? =
+    Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#:@]+)""").find(url)?.groupValues?.get(1)
+
+private fun clean(v: String): String =
+    v.filter { it >= ' ' && it != '\u007f' }.take(MAX_HEADER_VALUE)
+
+private val KEPT_HEADERS = setOf("server", "content-type", "retry-after", "via", "x-cache", "icy-name")
+private val PRESENCE_HEADERS = setOf("cf-ray", "x-amz-cf-id")
+private const val MAX_HEADER_VALUE = 80
+
+/**
+ * The OpenTelemetry-backed sink. One trace per **episode**: a `stream.episode` span opens at the
+ * first load with no episode open, every load is a `stream.load` child of it, and the episode
+ * ends when the player raises an error (status ERROR) or when its last open load is canceled
+ * (playback stopped). An episode older than [maxEpisodeMs] is closed at the next load start, so
+ * a day-long drive does not become one unreadable trace.
+ *
+ * Called from Media3's analytics callbacks (the application looper); synchronized anyway, since
+ * nothing about that is promised to this class.
+ */
+class OtelStreamTraces(
+    private val tracer: Tracer,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val maxEpisodeMs: Long = 60 * 60_000L,
+) : StreamTraceSink {
+    private val lock = Any()
+    private var episode: Span? = null
+    private var episodeStartMs = 0L
+    private var episodeLoads = 0
+    private val loads = HashMap<Long, Span>()
+
+    override fun loadStarted(taskId: Long, requestedHost: String?, retryCount: Int) = synchronized(lock) {
+        // A start for a task still open means its end was never reported; close it as such
+        // rather than leak it or let two spans share one id.
+        loads.remove(taskId)?.let { it.setAttribute(OUTCOME, "superseded"); it.end() }
+        if (episode != null && now() - episodeStartMs > maxEpisodeMs && loads.isEmpty()) {
+            endEpisode("max_age", error = false)
+        }
+        val parent = episode ?: tracer.spanBuilder("stream.episode").setNoParent().startSpan().also {
+            episode = it
+            episodeStartMs = now()
+            episodeLoads = 0
+        }
+        episodeLoads++
+        val span = tracer.spanBuilder("stream.load")
+            .setParent(Context.root().with(parent))
+            .setAttribute(REQUESTED_HOST, requestedHost ?: "?")
+            .setAttribute(RETRY, retryCount.toLong())
+            .startSpan()
+        loads[taskId] = span
+    }
+
+    override fun loadEnded(taskId: Long, end: LoadEnd) = synchronized(lock) {
+        val span = loads.remove(taskId) ?: return@synchronized
+        span.setAttribute(OUTCOME, end.outcome)
+        end.resolvedHost?.let { span.setAttribute(RESOLVED_HOST, it) }
+        end.httpStatus?.let { span.setAttribute(HTTP_STATUS, it.toLong()) }
+        span.setAttribute(BYTES, end.bytes)
+        span.setAttribute(LOAD_MS, end.loadMs)
+        end.errorType?.let { span.setAttribute(ERROR_TYPE, it) }
+        end.errorCode?.let { span.setAttribute(ERROR_CODE, it) }
+        end.ioPhase?.let { span.setAttribute(IO_PHASE, it) }
+        for ((k, v) in end.headers) span.setAttribute("http.response.header.$k", v)
+        if (end.outcome == "error") span.setStatus(StatusCode.ERROR, end.errorType ?: "error")
+        span.end()
+        if (end.outcome == "canceled" && loads.isEmpty()) endEpisode("stopped", error = false)
+    }
+
+    override fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int) = synchronized(lock) {
+        val ep = episode ?: tracer.spanBuilder("stream.episode").setNoParent().startSpan().also { episode = it }
+        ep.setAttribute(PLAYER_ERROR, errorCodeName)
+        httpStatus?.let { ep.setAttribute(HTTP_STATUS, it.toLong()) }
+        ep.setAttribute(RECONNECT_ATTEMPT, reconnectAttempt.toLong())
+        endEpisode("player_error", error = true)
+    }
+
+    private fun endEpisode(reason: String, error: Boolean) {
+        val ep = episode ?: return
+        ep.setAttribute(EPISODE_END, reason)
+        ep.setAttribute(EPISODE_LOADS, episodeLoads.toLong())
+        if (error) ep.setStatus(StatusCode.ERROR, reason)
+        ep.end()
+        episode = null
+    }
+
+    internal companion object {
+        val REQUESTED_HOST: AttributeKey<String> = AttributeKey.stringKey("stream.requested_host")
+        val RESOLVED_HOST: AttributeKey<String> = AttributeKey.stringKey("stream.resolved_host")
+        val RETRY: AttributeKey<Long> = AttributeKey.longKey("stream.retry")
+        val OUTCOME: AttributeKey<String> = AttributeKey.stringKey("stream.outcome")
+        val HTTP_STATUS: AttributeKey<Long> = AttributeKey.longKey("http.response.status_code")
+        val BYTES: AttributeKey<Long> = AttributeKey.longKey("stream.bytes")
+        val LOAD_MS: AttributeKey<Long> = AttributeKey.longKey("stream.load_ms")
+        val ERROR_TYPE: AttributeKey<String> = AttributeKey.stringKey("error.type")
+        val ERROR_CODE: AttributeKey<String> = AttributeKey.stringKey("stream.error_code")
+        val IO_PHASE: AttributeKey<String> = AttributeKey.stringKey("stream.io_phase")
+        val PLAYER_ERROR: AttributeKey<String> = AttributeKey.stringKey("stream.player_error")
+        val RECONNECT_ATTEMPT: AttributeKey<Long> = AttributeKey.longKey("stream.reconnect_attempt")
+        val EPISODE_END: AttributeKey<String> = AttributeKey.stringKey("stream.episode_end")
+        val EPISODE_LOADS: AttributeKey<Long> = AttributeKey.longKey("stream.episode_loads")
+    }
+}
