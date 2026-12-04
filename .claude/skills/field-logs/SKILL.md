@@ -129,11 +129,17 @@ of that; a span holds all of it.
     or at the next load start
     once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
-    `stream.resolved_host` (after it, and only for a load that opened, `loadOpened`: not when it
-    failed while OPENING, nor when it was canceled before carrying any bytes; a parser error on
-    an HTML answer after a good open DOES name the edge. Otherwise Media3 still reports the
-    pre-redirect URI, so it reads `unknown, because Media3
-    reports the pre-redirect URI when the open fails`), `stream.retry`, `stream.outcome`
+    `stream.resolved_host` (after it: the host of the URI Media3 reports for the load, on every
+    load end, including one that failed while OPENING; `unknown, because the URI had no host`
+    only when that URI has none. **Until 2026-12-04 this said "unknown, because Media3 reports
+    the pre-redirect URI when the open fails" for every OPEN failure, and that premise was
+    wrong**: `StatsDataSource.open`'s exception handler also stores the data source's own URI
+    (Media3 1.10.1 bytecode, `javap -c -p`, offsets 53–82), and the first phone traces said
+    unknown while the app's own `load error … from <host>` line named n02-us1, n04-us1 and
+    n02-us2.rcs.revma.com for the same loads. When it equals `stream.requested_host` on an OPEN
+    failure, the redirect itself was not reached: `DefaultHttpDataSource` connects to the first
+    hop before it keeps the connection, so a failure there leaves the request's URI),
+    `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
     e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a
@@ -146,7 +152,11 @@ of that; a span holds all of it.
     `true` as `wasCanceled`, which is why an error is never mapped to `canceled`),
     `http.response.status_code` (only on a refusal: a load that opened was a 2xx, since Media3
     refuses anything else, and does not expose the exact code), `stream.bytes`, `stream.load_ms`, and
-    on an error `error.type`, `stream.error_code` (Media3's error-code name) and
+    on an error `error.type` (`ioErrorName`: the most telling type in the cause chain, e.g.
+    `SocketTimeoutException` for a connect timeout that Media3 wraps, decided by type checks and
+    never by class name, because R8 renames Media3's classes: the first release traces of
+    2026-12-04 read `e31`; the `load error` log line uses the same name), `stream.error_code`
+    (Media3's error-code name) and
     `stream.io_phase` (`OPEN` = refused, `READ` = cut mid-stream, `CLOSE`). On a live
     progressive stream, `completed` means **the server closed the connection**. A short
     `stream.load_ms` on a completed load is itself a finding.

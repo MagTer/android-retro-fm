@@ -26,7 +26,7 @@ class StreamTracesTest {
         traces.loadStarted(1, "stream.rcs.revma.com", 0)
         traces.loadEnded(1, LoadEnd("completed", "n02-eu.rcs.revma.com", 200, bytes = 900_000, loadMs = 75_000))
         traces.loadStarted(2, "stream.rcs.revma.com", 1)
-        traces.loadEnded(2, LoadEnd("error", UNKNOWN_EDGE, 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
+        traces.loadEnded(2, LoadEnd("error", "n02-us1.rcs.revma.com", 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
         traces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 2, remote = false)
 
         val episode = spans().single { it.name == "stream.episode" }
@@ -38,7 +38,7 @@ class StreamTracesTest {
         assertEquals(2L, episode.num("stream.episode_loads"))
         val failed = loads.single { it.str("stream.outcome") == "error" }
         assertEquals(StatusCode.ERROR, failed.status.statusCode)
-        assertEquals(UNKNOWN_EDGE, failed.str("stream.resolved_host"))
+        assertEquals("n02-us1.rcs.revma.com", failed.str("stream.resolved_host"))
         assertEquals("OPEN", failed.str("stream.io_phase"))
         assertEquals(1L, failed.num("stream.retry"))
         val ok = loads.single { it.str("stream.outcome") == "completed" }
@@ -119,22 +119,12 @@ class StreamTracesTest {
     }
 
     @Test
-    fun `a load opened unless it failed opening or carried no bytes`() {
-        assertFalse(loadOpened("OPEN", 0))
-        assertTrue(loadOpened("READ", 0))
-        assertTrue(loadOpened("CLOSE", 12))
-        // The bot-guard case: an HTML 200 opened, then the parser refused it (no HTTP phase).
-        assertTrue(loadOpened(null, 900))
-        // Canceled while still inside open(): nothing read, the URI is still the pre-redirect one.
-        assertFalse(loadOpened(null, 0))
-    }
-
-    @Test
-    fun `the edge host is only claimed for a load that opened`() {
-        assertEquals("n02-eu.rcs.revma.com", resolvedHostOf(opened = true, uriHost = "n02-eu.rcs.revma.com"))
-        // On an OPEN failure Media3's URI is still the pre-redirect one; never report it as the edge.
-        assertEquals(UNKNOWN_EDGE, resolvedHostOf(opened = false, uriHost = "stream.rcs.revma.com"))
-        assertTrue(resolvedHostOf(opened = true, uriHost = null).startsWith("unknown, because"))
+    fun `a failed open names the edge Media3 reports`() {
+        // The 2026-12-04 field case: every load timed out connecting to a US edge (io_phase OPEN,
+        // 0 bytes) and Media3's URI was the edge's. The old rule said "unknown" for all of them.
+        assertEquals("n02-us1.rcs.revma.com", resolvedHostOf("n02-us1.rcs.revma.com"))
+        assertEquals("unknown, because the URI had no host", resolvedHostOf(null))
+        assertEquals("unknown, because the URI had no host", resolvedHostOf(" "))
     }
 
     @Test
