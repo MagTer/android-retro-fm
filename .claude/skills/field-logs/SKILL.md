@@ -131,7 +131,9 @@ of that; a span holds all of it.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
     `stream.resolved_host` (after it: the host of the URI Media3 reports for the load, on every
     load end, including one that failed while OPENING; `unknown, because the URI had no host`
-    only when that URI has none. **Until 2026-12-04 this said "unknown, because Media3 reports
+    when that URI has none, and `unknown, because the load was canceled before carrying bytes…`
+    for a cancel with no bytes, since Media3 reports a cancel at once, possibly while the load
+    is still inside `open()` with the request's URI (`Loader.LoadTask.cancel` bytecode). **Until 2026-12-04 this said "unknown, because Media3 reports
     the pre-redirect URI when the open fails" for every OPEN failure, and that premise was
     wrong**: `StatsDataSource.open`'s exception handler also stores the data source's own URI
     (Media3 1.10.1 bytecode, `javap -c -p`, offsets 53–82), and the first phone traces said

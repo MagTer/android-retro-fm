@@ -131,12 +131,28 @@ fun selectHeaders(raw: Map<out String?, List<String>>?): Map<String, String> {
  * while the app's own `load error … from <host>` line, which reads the same `uri.host`, named
  * n02-us1, n04-us1 and n02-us2.rcs.revma.com for the same loads.
  *
+ * Except for a load canceled before it carried bytes, see [CANCELED_IN_OPEN].
+ *
  * So on an OPEN failure this equals the requested host only when the redirect was never reached:
  * `DefaultHttpDataSource` connects to the first hop inside `makeConnection`, before it keeps the
  * connection, so a failure there leaves the request's URI.
  */
-fun resolvedHostOf(uriHost: String?): String =
-    if (uriHost.isNullOrBlank()) "unknown, because the URI had no host" else uriHost
+fun resolvedHostOf(outcome: String, bytes: Long, uriHost: String?): String = when {
+    outcome == "canceled" && bytes == 0L -> CANCELED_IN_OPEN
+    uriHost.isNullOrBlank() -> "unknown, because the URI had no host"
+    else -> uriHost
+}
+
+/**
+ * The one case where the URI is still the request's although the open did not throw: a load
+ * canceled before it carried bytes. `Loader.LoadTask.cancel` calls `onLoadCanceled` at once on
+ * the canceling thread, and `ProgressiveMediaPeriod.onLoadCanceled` reads `getLastOpenedUri()`
+ * then, while the load thread may still be inside `open()` (Media3 1.10.1 bytecode, re-read
+ * 2026-12-04 after the PR review of this change found the case had been dropped with the old
+ * rule). Without bytes nothing says whether the open had finished, so it says why instead.
+ */
+const val CANCELED_IN_OPEN =
+    "unknown, because the load was canceled before carrying bytes, when Media3 may still report the URI from before the redirect"
 
 // Skips any userinfo (`user:secret@`) before the host, so it can never become the host.
 private fun hostOf(url: String): String? =

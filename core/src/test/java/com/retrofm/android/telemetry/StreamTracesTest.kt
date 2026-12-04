@@ -122,9 +122,19 @@ class StreamTracesTest {
     fun `a failed open names the edge Media3 reports`() {
         // The 2026-12-04 field case: every load timed out connecting to a US edge (io_phase OPEN,
         // 0 bytes) and Media3's URI was the edge's. The old rule said "unknown" for all of them.
-        assertEquals("n02-us1.rcs.revma.com", resolvedHostOf("n02-us1.rcs.revma.com"))
-        assertEquals("unknown, because the URI had no host", resolvedHostOf(null))
-        assertEquals("unknown, because the URI had no host", resolvedHostOf(" "))
+        assertEquals("n02-us1.rcs.revma.com", resolvedHostOf("error", 0, "n02-us1.rcs.revma.com"))
+        assertEquals("n02-eu.rcs.revma.com", resolvedHostOf("completed", 900_000, "n02-eu.rcs.revma.com"))
+        assertEquals("unknown, because the URI had no host", resolvedHostOf("error", 0, null))
+        assertEquals("unknown, because the URI had no host", resolvedHostOf("error", 0, " "))
+    }
+
+    @Test
+    fun `a load canceled before carrying bytes never claims the first hop as the edge`() {
+        // Media3 reports a cancel at once, possibly while the load is still inside open(),
+        // when its URI is still the request's.
+        assertEquals(CANCELED_IN_OPEN, resolvedHostOf("canceled", 0, "stream.rcs.revma.com"))
+        // With bytes it had opened, so the URI is the edge's.
+        assertEquals("n02-eu.rcs.revma.com", resolvedHostOf("canceled", 12, "n02-eu.rcs.revma.com"))
     }
 
     @Test

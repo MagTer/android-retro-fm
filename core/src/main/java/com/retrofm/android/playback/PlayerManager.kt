@@ -581,7 +581,7 @@ class PlayerManager(
         }
         return LoadEnd(
             outcome = outcome,
-            resolvedHost = resolvedHostOf(info.uri.host),
+            resolvedHost = resolvedHostOf(outcome, info.bytesLoaded, info.uri.host),
             httpStatus = invalid?.responseCode,
             bytes = info.bytesLoaded,
             loadMs = info.loadDurationMs,
