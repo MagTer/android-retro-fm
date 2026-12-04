@@ -47,9 +47,10 @@ fun streamMediaSourceFactory(context: Context): DefaultMediaSourceFactory =
  * trips could not tell a quiet loader retry from a seek, and stalled there.
  *
  * This is the one place the **resolved** URI is known: Media3 builds [LoadEventInfo] with
- * `StatsDataSource.getLastOpenedUri()`, i.e. the host after the 302 once the open succeeded,
- * so a Revma edge node is named here and nowhere else. Only the host is logged — the full edge
- * URL carries a token and would be both long and credential-ish on the wire.
+ * `StatsDataSource.getLastOpenedUri()`, i.e. the host after the 302 once a host has answered
+ * (`loadOpened` says when), so a Revma edge node is named here and nowhere else. Only the host
+ * is logged — the full edge URL carries a token and would be both long and credential-ish on
+ * the wire.
  *
  * The load-error line is DEBUG on purpose. A long tunnel can produce six of these per
  * reconnect attempt and the backoff keeps reconnecting, so at WARN this would be exactly the
@@ -139,7 +140,7 @@ class StreamLoadTracer(private val traceSink: StreamTraceSink) : AnalyticsListen
         }
         return LoadEnd(
             outcome = outcome,
-            resolvedHost = resolvedHostOf(loadOpened(phase, info.bytesLoaded), info.uri.host),
+            resolvedHost = resolvedHostOf(loadOpened(phase, info.bytesLoaded, invalid?.responseCode), info.uri.host),
             httpStatus = invalid?.responseCode,
             bytes = info.bytesLoaded,
             loadMs = info.loadDurationMs,

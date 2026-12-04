@@ -103,14 +103,16 @@ fun selectHeaders(raw: Map<out String?, List<String>>?): Map<String, String> {
 }
 
 /**
- * The host that answered, which Media3 knows only once the connection OPENED.
+ * The host that answered, which Media3's URI names only when something proves a host answered.
  *
- * `LoadEventInfo.uri` is `StatsDataSource.getLastOpenedUri()`, which `StatsDataSource.open` sets
- * to the request's own URI BEFORE opening and replaces with the data source's real URI (after
- * Revma's 302) only when the open succeeds (read from the 1.10.1 bytecode, 2026-12-04, after
- * the host review found it). So on an error raised while opening, [uriHost] is the host before
- * the redirect, and reporting it as the edge would be confidently wrong: it says why instead.
- * [opened] comes from [loadOpened].
+ * `LoadEventInfo.uri` is `StatsDataSource.getLastOpenedUri()`. `StatsDataSource.open` sets it to
+ * the request's own URI before opening and re-reads the data source's `getUri()` in a finally,
+ * on failure as on success; `DefaultHttpDataSource.getUri()` is the kept connection's URL, or
+ * the request's URI when no connection was kept (1.10.1 bytecode, read 2026-12-04). This KDoc
+ * said until then that the URI is replaced "only when the open succeeds"; that was wrong, and
+ * `StreamLoadTracerTest` measured the 403 case naming the edge. [opened] comes from
+ * [loadOpened], which says when the URI can be trusted; otherwise reporting it as the edge
+ * could be confidently wrong, and it says why instead.
  */
 fun resolvedHostOf(opened: Boolean, uriHost: String?): String = when {
     !opened -> UNKNOWN_EDGE
@@ -119,19 +121,29 @@ fun resolvedHostOf(opened: Boolean, uriHost: String?): String = when {
 }
 
 /**
- * Whether a load got past `open()`, which decides whether its URI is the edge's. From what the
+ * Whether a load's URI is the host that answered (the edge, after Revma's 302). From what the
  * load event carries, since Media3 does not say it directly:
- *  - an `HttpDataSourceException` raised while OPENING: it did not open;
- *  - one raised while READING or CLOSING: it did;
+ *  - an HTTP status ([httpStatus], only from `InvalidResponseCodeException`): yes. A server
+ *    answered, and `DefaultHttpDataSource` keeps that connection, so the URI is its URL — the
+ *    edge that refused (measured in `StreamLoadTracerTest` on a 403, 2026-12-04);
+ *  - any other `HttpDataSourceException` raised while OPENING (a refused or timed-out
+ *    connection): no. Which URI Media3 then reports depends on the HTTP stack — the JVM's
+ *    HttpURLConnection follows the redirect after Media3 has kept the connection and names the
+ *    edge, Android's okhttp-based one does the whole exchange inside `connect()`, before it is
+ *    kept, so `getUri()` falls back to the request (bytecode reading; not measured on a device);
+ *  - one raised while READING or CLOSING: yes;
  *  - anything else (completed, canceled, or a non-HTTP error such as the parser's
  *    `UnrecognizedInputFormatException`, which an HTML answer from a bot guard produces after a
- *    successful open): it opened if it carried bytes. A cancel can arrive while the load thread
- *    is still inside `open()` (Loader.LoadTask.cancel reports at once), and then it has none.
- * Found by the host review of 2026-12-04, round 3, after the first rule missed both cases.
+ *    successful open): yes if it carried bytes. A cancel can arrive while the load thread is
+ *    still inside `open()` (Loader.LoadTask.cancel reports at once), and then it has none and
+ *    the URI is still the request's (measured in `StreamLoadTracerTest`).
+ * Found by the host review of 2026-12-04, round 3, after the first rule missed the last two
+ * cases; the status case by `StreamLoadTracerTest` the same evening.
  */
-fun loadOpened(ioPhase: String?, bytesLoaded: Long): Boolean = when (ioPhase) {
-    "OPEN" -> false
-    "READ", "CLOSE" -> true
+fun loadOpened(ioPhase: String?, bytesLoaded: Long, httpStatus: Int?): Boolean = when {
+    httpStatus != null -> true
+    ioPhase == "OPEN" -> false
+    ioPhase == "READ" || ioPhase == "CLOSE" -> true
     else -> bytesLoaded > 0
 }
 

@@ -129,11 +129,14 @@ of that; a span holds all of it.
     or at the next load start
     once it is over an hour old (`max_age`). `stream.episode_loads` counts its loads.
   - `stream.load`, one child per Media3 load: `stream.requested_host` (before the redirect),
-    `stream.resolved_host` (after it, and only for a load that opened, `loadOpened`: not when it
-    failed while OPENING, nor when it was canceled before carrying any bytes; a parser error on
-    an HTML answer after a good open DOES name the edge. Otherwise Media3 still reports the
-    pre-redirect URI, so it reads `unknown, because Media3
-    reports the pre-redirect URI when the open fails`), `stream.retry`, `stream.outcome`
+    `stream.resolved_host` (after it, and only where a host demonstrably answered,
+    `loadOpened`: a refusal with an HTTP status (a 403 from the edge) DOES name the edge that
+    refused, and so does a parser error on an HTML answer after a good open; an OPEN failure
+    without a status (connection refused, timeout) does not, nor does a load canceled before
+    carrying any bytes. There Media3's URI can be the pre-redirect one, so it reads `unknown,
+    because Media3 reports the pre-redirect URI when the open fails`. Until 2026-12-04 a 403 read
+    `unknown` too, on the belief that Media3 always reports the pre-redirect URI on a failed
+    open; `StreamLoadTracerTest` measured otherwise), `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
     e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a

@@ -26,7 +26,7 @@ class StreamTracesTest {
         traces.loadStarted(1, "stream.rcs.revma.com", 0)
         traces.loadEnded(1, LoadEnd("completed", "n02-eu.rcs.revma.com", 200, bytes = 900_000, loadMs = 75_000))
         traces.loadStarted(2, "stream.rcs.revma.com", 1)
-        traces.loadEnded(2, LoadEnd("error", UNKNOWN_EDGE, 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
+        traces.loadEnded(2, LoadEnd("error", "n02-eu.rcs.revma.com", 403, bytes = 0, loadMs = 90, errorType = "InvalidResponseCodeException", ioPhase = "OPEN"))
         traces.playerError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403, 2, remote = false)
 
         val episode = spans().single { it.name == "stream.episode" }
@@ -38,7 +38,7 @@ class StreamTracesTest {
         assertEquals(2L, episode.num("stream.episode_loads"))
         val failed = loads.single { it.str("stream.outcome") == "error" }
         assertEquals(StatusCode.ERROR, failed.status.statusCode)
-        assertEquals(UNKNOWN_EDGE, failed.str("stream.resolved_host"))
+        assertEquals("n02-eu.rcs.revma.com", failed.str("stream.resolved_host"))
         assertEquals("OPEN", failed.str("stream.io_phase"))
         assertEquals(1L, failed.num("stream.retry"))
         val ok = loads.single { it.str("stream.outcome") == "completed" }
@@ -119,14 +119,16 @@ class StreamTracesTest {
     }
 
     @Test
-    fun `a load opened unless it failed opening or carried no bytes`() {
-        assertFalse(loadOpened("OPEN", 0))
-        assertTrue(loadOpened("READ", 0))
-        assertTrue(loadOpened("CLOSE", 12))
+    fun `a load opened if a host answered, unless it failed opening or carried no bytes`() {
+        assertFalse(loadOpened("OPEN", 0, null))
+        // A refusal with a status: the connection that answered is the URI (StreamLoadTracerTest).
+        assertTrue(loadOpened("OPEN", 0, 403))
+        assertTrue(loadOpened("READ", 0, null))
+        assertTrue(loadOpened("CLOSE", 12, null))
         // The bot-guard case: an HTML 200 opened, then the parser refused it (no HTTP phase).
-        assertTrue(loadOpened(null, 900))
+        assertTrue(loadOpened(null, 900, null))
         // Canceled while still inside open(): nothing read, the URI is still the pre-redirect one.
-        assertFalse(loadOpened(null, 0))
+        assertFalse(loadOpened(null, 0, null))
     }
 
     @Test
