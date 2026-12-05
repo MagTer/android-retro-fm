@@ -201,6 +201,21 @@ of that; a span holds all of it.
     kept whole, `set-cookie` kept, the `cf-ray` value kept, no length cap) each went red.
   - An absent attribute means the load did not report it. Where a value is missing but expected,
     it says why: a request without a host reads `unknown, because the request URI had no host`.
+  - `stream.connect` and `stream.rebuffer` (added 2026-12-05, home-server GRAFANA-STACK U3),
+    from `PlaybackMeter`'s own judgements, so a span and its metric never disagree:
+    `stream.connect` is play wanted → first audio, with `stream.connect_cause`
+    (`start`/`reconnect`), `stream.route` and `stream.duration_ms`; `stream.rebuffer` is one
+    stall under playing audio, from its first stalled observation, with `stream.rebuffer_end`
+    (`resumed`, `paused` by the user, or `died`: the player went IDLE and the reconnect's
+    `stream.connect` is the rest of the outage). Both are reported when they end and
+    back-dated by their duration; under the open `stream.episode` when there is one, otherwise
+    a trace of their own, and they never open an episode. They cover Cast too
+    (`stream.route=remote`), which the loads do not.
+  - **Not traced, from U3's list:** time to first byte, and station change. Media3's analytics
+    report no first byte; a `TransferListener` would, but it runs on the loader thread while
+    `onLoadStarted` reaches `StreamLoadTracer` posted through the application looper, so tying
+    the two to one load is a race (read from Media3's threading, not measured). The app has
+    exactly one station (`MediaItemTree`), so there is no station change to trace.
 - **Not gated by the log level.** A connection trace is wanted exactly when the stream
   misbehaves, which is not when anyone has raised the level. Spans go to their own `EdgeQueue`
   (500 spans, memory only, never spooled). Its drops are counted in the same `telemetry buffer
