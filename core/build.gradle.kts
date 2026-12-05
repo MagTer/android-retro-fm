@@ -87,4 +87,8 @@ dependencies {
     testImplementation("io.opentelemetry.proto:opentelemetry-proto:1.11.1-alpha")
     // Robolectric so MediaItem/Uri (Android framework) can be built in a JVM unit test.
     testImplementation("org.robolectric:robolectric:4.16.1")
+    // A real ExoPlayer under Robolectric for StreamLoadTracerTest (TestExoPlayerBuilder,
+    // TestPlayerRunHelper). Same version as the media3 artifacts above; move them together.
+    testImplementation("androidx.media3:media3-test-utils:1.10.1")
+    testImplementation("androidx.media3:media3-test-utils-robolectric:1.10.1")
 }

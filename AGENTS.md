@@ -38,7 +38,11 @@ export ANDROID_HOME=~/android-sdk
   changed; pass `--rerun` when you need the run itself as evidence.
 - It covers the pure logic only: artwork ranking, StreamTitle parsing, the browse tree, the
   artwork host allowlist, the freeze clock — plus the telemetry client end to end against a fake
-  edge (MockWebServer), which is the one place it exercises a real socket. `RetroFmPlaybackService` has **no** test harness, so
+  edge (MockWebServer), and since 2026-12-04 a real ExoPlayer under Robolectric playing from
+  MockWebServer through the app's own `streamMediaSourceFactory`, to pin what Media3 reports to
+  `StreamLoadTracer` (`StreamLoadTracerTest`; its KDoc lists what it cannot see — the JVM's
+  HttpURLConnection instead of Android's, fake renderers, a fake clock, no Cast). Those two are
+  the only places it exercises a real socket. `RetroFmPlaybackService` has **no** test harness, so
   anything that matters inside it belongs in an extracted class (that is why `TrackPlayingClock`
   exists) or it is untested.
 

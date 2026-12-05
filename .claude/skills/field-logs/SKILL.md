@@ -118,7 +118,7 @@ answered after Revma's 302, its status and `server`, how long the connection liv
 bytes it carried, and whether it died while opening or while reading. A log line holds pieces
 of that; a span holds all of it.
 
-- **What is sent** (`StreamTraces.kt`, fed from `PlayerManager`'s `LoadEventListener` and
+- **What is sent** (`StreamTraces.kt`, fed from `StreamLoadTracer` (on the local ExoPlayer) and `PlayerManager`'s
   `onPlayerError`):
   - `stream.episode`, the root of one trace. It opens at the first load when no episode is
     open, and ends when the player raises an error (`stream.episode_end=player_error`, status
@@ -140,11 +140,15 @@ of that; a span holds all of it.
     unknown while the app's own `load error … from <host>` line named n02-us1, n04-us1 and
     n02-us2.rcs.revma.com for the same loads. When it equals `stream.requested_host` on an OPEN
     failure, the redirect itself was not reached: `DefaultHttpDataSource` connects to the first
-    hop before it keeps the connection, so a failure there leaves the request's URI),
+    hop before it keeps the connection, so a failure there leaves the request's URI.
+    `StreamLoadTracerTest` measured a 403 from the edge naming the edge on the JVM's HTTP stack),
     `stream.retry`, `stream.outcome`
     (`completed`/`error`/`canceled`, or `superseded` when a start arrived for a task that was
     never reported as ended), `stream.fatal` on an error (`true`: Media3 will not retry this load,
-    e.g. a parser or format error such as an HTML answer; a retried error such as a 403 or a
+    e.g. a parser or format error such as an HTML answer, which ends in a player error; but also a
+    stream cut while READING, after which Media3 starts a fresh load (retry 0, same episode) and
+    plays on, so `fatal=true` does NOT mean the episode died: measured 2026-12-04 by
+    `StreamLoadTracerTest`, where this line had said only parser or format errors; a retried error such as a 403 or a
     timeout reads `false` even when it is the one the player finally gives up on, so when the
     episode's `stream.player_error` is an `ERROR_CODE_IO_*` code, the give-up is the last
     `error` load before it, whatever its `stream.fatal`; a renderer or decoder error has no
@@ -153,7 +157,8 @@ of that; a span holds all of it.
     `span.stream.route = "local"` for the phone's or the car's own connection failures. Media3 reports
     `true` as `wasCanceled`, which is why an error is never mapped to `canceled`),
     `http.response.status_code` (only on a refusal: a load that opened was a 2xx, since Media3
-    refuses anything else, and does not expose the exact code), `stream.bytes`, `stream.load_ms`, and
+    refuses anything else; its exact code survives only in the `values()` of a header map meant
+    to hide it, and is deliberately not read from there, see `LoadEnd.httpStatus`), `stream.bytes`, `stream.load_ms`, and
     on an error `error.type` (`ioErrorName`: the most telling type in the cause chain, e.g.
     `SocketTimeoutException` for a connect timeout that Media3 wraps, decided by type checks and
     never by class name, because R8 renames Media3's classes: the first release traces of
