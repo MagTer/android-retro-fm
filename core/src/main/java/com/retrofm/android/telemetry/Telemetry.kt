@@ -36,19 +36,29 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-/** Build-time telemetry configuration. A blank [url] or [key] means telemetry is off. */
+/**
+ * Build-time telemetry configuration. A blank [url] or [key] means telemetry is off.
+ *
+ * [nativeClientId]/[nativeClientSecret] are this source's own Access token on the native ingest
+ * path (home-server GRAFANA-STACK U3, Access token `telemetry-retro-fm`). With both set, logs,
+ * metrics and spans go there ([EdgeClient.native]); the [key] and the shared token still read
+ * the level from the edge, so they stay required. Absent, nothing changes.
+ */
 data class TelemetrySettings(
     val url: String,
     val key: String,
     val accessClientId: String,
     val accessClientSecret: String,
+    val nativeClientId: String = "",
+    val nativeClientSecret: String = "",
 ) {
     val enabled: Boolean get() = url.isNotBlank() && key.isNotBlank()
 
     // Never print the credentials, even by accident in a log line or a test failure.
     override fun toString(): String =
         "TelemetrySettings(url=${if (url.isBlank()) "<blank>" else url}, key=${describe(key)}, " +
-            "accessClientId=${describe(accessClientId)}, accessClientSecret=${describe(accessClientSecret)})"
+            "accessClientId=${describe(accessClientId)}, accessClientSecret=${describe(accessClientSecret)}, " +
+            "nativeClientId=${describe(nativeClientId)}, nativeClientSecret=${describe(nativeClientSecret)})"
 
     private fun describe(v: String) = if (v.isBlank()) "<blank>" else "<${v.length} chars>"
 }
@@ -78,6 +88,8 @@ data class TelemetryLimits(
  *                                                                          ▼
  *                 EdgeQueue (logs) / (metrics) / (spans) ── telemetry thread, every flush
  *                 interval: GET /v1/config, POST /v1/logs, /v1/metrics, /v1/traces
+ *                 (or, with the source's own token, /retro-fm/v1/logs, /retro-fm/v1/metrics,
+ *                 /v1/traces on the native path: [EdgeClient.native])
  *                                   │ only after a send failed, and at teardown
  *                                   ▼
  *                                LogSpool (disk)
@@ -90,6 +102,14 @@ data class TelemetryLimits(
  * what it is good at (the data model, batching, the protobuf marshalers) and [EdgeQueue] +
  * [EdgeClient] own the wire. The marshalers are `exporter.internal` API — pinned with the BOM
  * in `core/build.gradle.kts`; a change there is a compile error, not a silent one.
+ *
+ * **Still so on the native path** (home-server GRAFANA-STACK U3, which asks for the stock
+ * exporter "if the edge-specific reasons in EdgeClient no longer apply", decided 2026-12-05):
+ * the redirect reason was never the edge's. Cloudflare Access sits in front of the native paths
+ * as well and refuses a wrong or revoked token with the same 302 (home-server's U2 canaries, step
+ * 3), so a following sender would lose batches as silently there. The 413 reason is gone (Alloy
+ * answered an oversized body 400), but the spool and the per-signal backoff, which the stock
+ * exporter's batch processor does not have, remain.
  *
  * Construct with [start], which returns null — creating no exporter, no thread and no file —
  * when the build carries no URL or key.
@@ -451,12 +471,21 @@ class Telemetry private constructor(
                 Log.i(TAG, "telemetry off — this build carries no ingest URL or key")
                 return null
             }
-            return Telemetry(edgeFactory(settings), resource, limits, spoolDir, now)
+            val edge = edgeFactory(settings)
+            // Which path a build ships on is decided at build time and visible nowhere else on
+            // the device: say it once, as "telemetry off" is said, so a bench can tell a build
+            // that posts to the edge from one that posts to the native path.
+            Log.i(TAG, if (edge.native) "ingest: native paths ($INGEST_NATIVE)" else "ingest: edge paths ($INGEST_EDGE)")
+            return Telemetry(edge, resource, limits, spoolDir, now)
                 .also { it.startTicking() }
         }
 
+        private const val INGEST_NATIVE =
+            "${EdgeClient.NATIVE_SOURCE_PREFIX}/v1/logs, ${EdgeClient.NATIVE_SOURCE_PREFIX}/v1/metrics, /v1/traces; level from /v1/config"
+        private const val INGEST_EDGE = "/v1/logs, /v1/metrics, /v1/traces; level from /v1/config"
+
         private fun defaultEdge(s: TelemetrySettings) =
-            EdgeClient(s.url, s.key, s.accessClientId, s.accessClientSecret)
+            EdgeClient(s.url, s.key, s.accessClientId, s.accessClientSecret, s.nativeClientId, s.nativeClientSecret)
 
         internal fun marshalLogs(logs: List<LogRecordData>): ByteArray = ByteArrayOutputStream().also {
             LogsRequestMarshaler.create(logs).writeBinaryTo(it)

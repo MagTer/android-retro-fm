@@ -17,11 +17,18 @@ android {
         // never in source: ~/.gradle/gradle.properties or -P (CI: the release workflow's
         // TELEMETRY_* secrets). A blank URL or key means telemetry is OFF: no exporter, no
         // request, nothing on disk. The Access pair is sent only when both halves are set.
+        // TELEMETRY_NATIVE_CF_*: this source's own Access token (`telemetry-retro-fm`) on the
+        // native ingest path (home-server GRAFANA-STACK U3). Both set → logs, metrics and spans
+        // go to /retro-fm/v1/{logs,metrics} and /v1/traces with it; the level is still read from
+        // the edge with the four above. Absent (as in every release build until
+        // home-server GRAFANA-STACK U7) → nothing changes. Only the lab has the paths before U6.
         listOf(
             "TELEMETRY_URL" to "RETROFM_TELEMETRY_URL",
             "TELEMETRY_KEY" to "RETROFM_TELEMETRY_KEY",
             "TELEMETRY_CF_ID" to "RETROFM_TELEMETRY_CF_ID",
             "TELEMETRY_CF_SECRET" to "RETROFM_TELEMETRY_CF_SECRET",
+            "TELEMETRY_NATIVE_CF_ID" to "RETROFM_TELEMETRY_NATIVE_CF_ID",
+            "TELEMETRY_NATIVE_CF_SECRET" to "RETROFM_TELEMETRY_NATIVE_CF_SECRET",
         ).forEach { (field, property) ->
             buildConfigField("String", field, "\"${project.findProperty(property) ?: ""}\"")
         }
