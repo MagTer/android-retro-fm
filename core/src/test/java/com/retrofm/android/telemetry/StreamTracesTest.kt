@@ -162,4 +162,38 @@ class StreamTracesTest {
             selectHeaders(mapOf("Location" to listOf("https://user:SECRET@edge.example/x")))["location_host"],
         )
     }
+
+    // --- connect and rebuffer spans (home-server GRAFANA-STACK U3) ------------------------------
+
+    @Test
+    fun `a connect span ends now and starts its duration earlier, under the open episode`() {
+        clock = 1_000_000
+        traces.loadStarted(1, "stream.rcs.revma.com", 0)
+        clock = 1_002_500
+        traces.connected(2_500, PlaybackMeter.CAUSE_START, PlaybackMeter.ROUTE_LOCAL)
+        val connect = spans().single { it.name == "stream.connect" }
+        assertEquals(1_000_000_000_000L, connect.startEpochNanos)
+        assertEquals(1_002_500_000_000L, connect.endEpochNanos)
+        assertEquals("start", connect.str("stream.connect_cause"))
+        assertEquals("local", connect.str("stream.route"))
+        assertEquals(2_500L, connect.num("stream.duration_ms"))
+
+        traces.loadEnded(1, LoadEnd("canceled", null, null, 10, 10))
+        val episode = spans().single { it.name == "stream.episode" }
+        assertEquals(episode.traceId, connect.traceId)
+        assertEquals(episode.spanId, connect.parentSpanId)
+    }
+
+    @Test
+    fun `a rebuffer span says how it ended, and stands alone when no episode is open`() {
+        clock = 50_000
+        traces.rebuffered(4_000, PlaybackMeter.ROUTE_REMOTE, "died")
+        val rebuffer = spans().single { it.name == "stream.rebuffer" }
+        assertEquals(46_000_000_000L, rebuffer.startEpochNanos)
+        assertEquals("died", rebuffer.str("stream.rebuffer_end"))
+        assertEquals("remote", rebuffer.str("stream.route"))
+        assertFalse(rebuffer.parentSpanContext.isValid)
+        // The stall is reported, not opened: no episode appears because of it.
+        assertTrue(spans().none { it.name == "stream.episode" })
+    }
 }

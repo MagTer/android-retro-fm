@@ -53,8 +53,10 @@ export ANDROID_HOME=~/android-sdk
 - Release signing is driven by Gradle properties (`RETROFM_UPLOAD_*`, from `~/.gradle/gradle.properties`
   or `-P`). Absent them, the release bundle is produced **unsigned** — never generate a keystore
   or commit secrets.
-- Telemetry is driven the same way (`RETROFM_TELEMETRY_URL`, `_KEY`, `_CF_ID`, `_CF_SECRET`; see
-  the `field-logs` skill). When set in `~/.gradle/gradle.properties`, **every** local build — debug and
+- Telemetry is driven the same way (`RETROFM_TELEMETRY_URL`, `_KEY`, `_CF_ID`, `_CF_SECRET`, and
+  since 2026-12-05 the optional `_NATIVE_CF_ID`, `_NATIVE_CF_SECRET` that move logs, metrics and
+  spans to home-server's native ingest path, lab only until its GRAFANA-STACK U7; see the
+  `field-logs` skill). When set in `~/.gradle/gradle.properties`, **every** local build — debug and
   release — talks to the edge they name; absent, it has telemetry off and says so once, in
   logcat (`Telemetry: telemetry off — …`). Check by name, never by value: `grep -oE '^RETROFM_TELEMETRY_[A-Z_]+'
   ~/.gradle/gradle.properties`.

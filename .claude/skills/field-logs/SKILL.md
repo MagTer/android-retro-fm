@@ -33,6 +33,31 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   `gh secret list` shows when each was last set; it cannot show which edge they name. **A blank URL or key builds an app with telemetry off** — no
   exporter, no thread, no file, no request (`TelemetryTest` pins it). The edge stamps
   `service.name` from the key; what the app sends there is ignored.
+- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; lab only until
+  home-server GRAFANA-STACK U6/U7).** A build that also carries `RETROFM_TELEMETRY_NATIVE_CF_ID`
+  and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access service token `telemetry-retro-fm`, this
+  source's own, made by home-server's `terraform/lab`; its record is home-server
+  `secrets/telemetry-retro-fm-lab.enc.yaml`) posts logs to `/retro-fm/v1/logs`, metrics to
+  `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no source key.
+  Behind Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever
+  the client sends; `service.name` is then not overwritten by anyone. The level is still read
+  from the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key
+  stay required. Absent either half, the build behaves exactly as before U3, and **no CI secret
+  carries it**: every release build is on the edge paths until U7 adds `TELEMETRY_NATIVE_CF_*`
+  to the release workflow with production's token. The paths are home-server's declaration
+  (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they are a contract like the
+  metric names. Logcat says which one a build uses, once at start: `ingest: native paths (…)` or
+  `ingest: edge paths (…)`.
+  - Read it on the lab with the Grafana backend: `TELEMETRY_CLUSTER=lab telemetry-query logs
+    retro-fm '{service_name="retro-fm"}' --start 1h` and `TELEMETRY_CLUSTER=lab telemetry-query
+    metrics retro-fm 'retrofm_rebuffer_total'`; spans in Grafana on `logs-lab.falle.se`,
+    datasource `traces-retro-fm`. The LogsQL forms in this file are the edge path's.
+  - Refusals on that path: Access answers a wrong or revoked token 302, a refusal as on the edge;
+    a ~2.7 MB body was answered **400, not 413** (home-server's U2 canaries; the layer was not
+    shown), so it is dropped, not split; Loki's 429 over the tenant rate passes through and is
+    retried. A metric name outside Alloy's allowlist is dropped there **inside a request answered
+    200** (the same canaries), so a new metric is a
+    change in `retro-fm.yaml` and `alloy-ingest.yaml` first, or it vanishes without a refusal.
 - **Level:** the steady state is WARN. The operator raises it at the ingest host's `/admin`; the
   app reads `GET /v1/config` at start and every flush interval (30 s, from the same answer) and
   applies it **on the device** (`SeverityGate`): a record below the level is never sent, and
@@ -176,14 +201,31 @@ of that; a span holds all of it.
     kept whole, `set-cookie` kept, the `cf-ray` value kept, no length cap) each went red.
   - An absent attribute means the load did not report it. Where a value is missing but expected,
     it says why: a request without a host reads `unknown, because the request URI had no host`.
+  - `stream.connect` and `stream.rebuffer` (added 2026-12-05, home-server GRAFANA-STACK U3),
+    from `PlaybackMeter`'s own judgements, so a span and its metric never disagree:
+    `stream.connect` is play wanted → first audio, with `stream.connect_cause`
+    (`start`/`reconnect`), `stream.route` and `stream.duration_ms`; `stream.rebuffer` is one
+    stall under playing audio, from its first stalled observation, with `stream.rebuffer_end`
+    (`resumed`, `paused` by the user, or `died`: the player went IDLE and the reconnect's
+    `stream.connect` is the rest of the outage). Both are reported when they end and
+    back-dated by their duration; under the open `stream.episode` when there is one, otherwise
+    a trace of their own, and they never open an episode. They cover Cast too
+    (`stream.route=remote`), which the loads do not.
+  - **Not traced, from U3's list:** time to first byte, and station change. Media3's analytics
+    report no first byte; a `TransferListener` would, but it runs on the loader thread while
+    `onLoadStarted` reaches `StreamLoadTracer` posted through the application looper, so tying
+    the two to one load is a race (read from Media3's threading, not measured). The app has
+    exactly one station (`MediaItemTree`), so there is no station change to trace.
 - **Not gated by the log level.** A connection trace is wanted exactly when the stream
   misbehaves, which is not when anyone has raised the level. Spans go to their own `EdgeQueue`
   (500 spans, memory only, never spooled). Its drops are counted in the same `telemetry buffer
   overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
 - **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
-  redirect followed, the same service token). **home-server routes that path to Tempo, not
-  to the telemetry edge.** An HTTPRoute sets the tenant `retro-fm`, the source key header goes
-  along and is ignored, and the edge never sees a span. Read them in Grafana → Explore, datasource
+  redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** On
+  production (until home-server GRAFANA-STACK U6) it admits the shared token and an HTTPRoute
+  sets the tenant `retro-fm`; on the lab since home-server GRAFANA-STACK U2 it admits only
+  `telemetry-retro-fm` and an Alloy receiver sets the tenant, so **a lab build without the
+  native token has its spans refused (302)** and only a build with it sends spans there. Read them in Grafana → Explore, datasource
   **`traces-retro-fm`**, on `https://logs.falle.se` (production) and `https://logs-lab.falle.se`
   (lab). TraceQL, for example:
   `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,

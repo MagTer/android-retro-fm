@@ -42,19 +42,20 @@ class TelemetryTest {
     private val logBodies: MutableList<ExportLogsServiceRequest> = Collections.synchronizedList(mutableListOf())
     private val metricBodies: MutableList<ExportMetricsServiceRequest> = Collections.synchronizedList(mutableListOf())
     private val traceBodies: MutableList<ExportTraceServiceRequest> = Collections.synchronizedList(mutableListOf())
+    private val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     @Before
     fun setUp() {
         org.robolectric.shadows.ShadowLog.stream = System.out
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path.also { paths += it.orEmpty() }) {
                 "/v1/config" -> MockResponse().setResponseCode(configStatus)
                     .setBody("""{"source":"retro-fm","level":"$level","flush_interval_s":30}""")
-                "/v1/logs" -> MockResponse().setResponseCode(postStatus).also {
+                "/v1/logs", "/retro-fm/v1/logs" -> MockResponse().setResponseCode(postStatus).also {
                     if (postStatus == 200) logBodies += ExportLogsServiceRequest.parseFrom(gunzip(request))
                 }
-                "/v1/metrics" -> MockResponse().setResponseCode(postStatus).also {
+                "/v1/metrics", "/retro-fm/v1/metrics" -> MockResponse().setResponseCode(postStatus).also {
                     if (postStatus == 200) metricBodies += ExportMetricsServiceRequest.parseFrom(gunzip(request))
                 }
                 "/v1/traces" -> MockResponse().setResponseCode(postStatus).also {
@@ -74,8 +75,12 @@ class TelemetryTest {
 
     private fun gunzip(request: RecordedRequest) = GZIPInputStream(request.body.inputStream()).readBytes()
 
-    private fun settings(url: String = server.url("/").toString(), key: String = "test-key") =
-        TelemetrySettings(url, key, "cf-id", "cf-secret")
+    private fun settings(
+        url: String = server.url("/").toString(),
+        key: String = "test-key",
+        nativeId: String = "",
+        nativeSecret: String = "",
+    ) = TelemetrySettings(url, key, "cf-id", "cf-secret", nativeId, nativeSecret)
 
     private fun limits(spool: Boolean = false) = TelemetryLimits(
         spoolEnabled = spool,
@@ -115,8 +120,11 @@ class TelemetryTest {
 
     @Test
     fun `settings never print their credentials`() {
-        val text = TelemetrySettings("https://ingest.example", "s3cret-key", "id-value", "secret-value").toString()
-        listOf("s3cret-key", "id-value", "secret-value").forEach { assertTrue(text, it !in text) }
+        val text = TelemetrySettings(
+            "https://ingest.example", "s3cret-key", "id-value", "secret-value", "native-id-value", "native-secret-value",
+        ).toString()
+        listOf("s3cret-key", "id-value", "secret-value", "native-id-value", "native-secret-value")
+            .forEach { assertTrue(text, it !in text) }
     }
 
     // --- the level from /v1/config -------------------------------------------------------------
@@ -279,5 +287,41 @@ class TelemetryTest {
             mapOf("reason" to "io_bad_http_status", "http_class" to "5xx"),
             point.attributesList.associate { it.key to it.value.stringValue },
         )
+    }
+
+    // --- the native ingest path (home-server GRAFANA-STACK U3) ---------------------------------
+
+    @Test
+    fun `with the source's own token, logs, metrics and spans go to the native paths and the level still comes from the edge`() = runBlocking {
+        level = "WARN"
+        val t = Telemetry.start(settings(nativeId = "native-id", nativeSecret = "native-secret"), Resource.empty(), limits(), null)!!
+            .also { started += it }
+        t.tree.w("a warn line")
+        t.playbackSink.rebuffer(PlaybackMeter.ROUTE_LOCAL)
+        t.streamTraces.loadStarted(1, "stream.rcs.revma.com", 0)
+        t.streamTraces.loadEnded(1, LoadEnd("canceled", null, null, 0, 10))
+        t.flush()
+        t.flush()
+
+        val seen = synchronized(paths) { paths.toSet() }
+        assertTrue(seen.toString(), "/v1/config" in seen)
+        assertTrue(seen.toString(), "/retro-fm/v1/logs" in seen)
+        assertTrue(seen.toString(), "/retro-fm/v1/metrics" in seen)
+        assertTrue(seen.toString(), "/v1/traces" in seen)
+        // Nothing reaches the edge's own ingest paths: one place per signal, never both.
+        assertTrue(seen.toString(), "/v1/logs" !in seen && "/v1/metrics" !in seen)
+        assertEquals(listOf("a warn line"), sentRecords().map { it.body.stringValue })
+    }
+
+    @Test
+    fun `without the source's own token nothing changes — the edge paths, as production uses them`() = runBlocking {
+        val t = start()
+        t.tree.w("a warn line")
+        t.playbackSink.rebuffer(PlaybackMeter.ROUTE_LOCAL)
+        t.flush()
+        t.flush()
+        val seen = synchronized(paths) { paths.toSet() }
+        assertTrue(seen.toString(), "/v1/logs" in seen && "/v1/metrics" in seen)
+        assertTrue(seen.toString(), seen.none { it.startsWith("/retro-fm/") })
     }
 }

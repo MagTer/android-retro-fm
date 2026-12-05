@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -152,5 +153,86 @@ class EdgeClientTest {
         val (config, result) = client.fetchConfig()
         assertNull(config)
         assertTrue(result is EdgeResult.Drop && result.auth)
+    }
+
+    // --- the native ingest path (home-server GRAFANA-STACK U2/U3) ------------------------------
+
+    private fun nativeClient() =
+        EdgeClient(server.url("/").toString(), "the-key", "cf-id", "cf-secret", "native-id", "native-secret")
+
+    @Test
+    fun `with its own Access token the source posts logs and metrics to its own paths`() {
+        answer(200)
+        answer(200)
+        val client = nativeClient()
+        assertEquals(EdgeResult.Ok, client.postLogs(byteArrayOf(1)))
+        assertEquals(EdgeResult.Ok, client.postMetrics(byteArrayOf(2)))
+        // The paths are home-server's declaration (clusters/base/telemetry/sources/retro-fm.yaml,
+        // `native.receivers[].paths`): a shipped contract on their side.
+        assertEquals("/retro-fm/v1/logs", server.takeRequest().path)
+        assertEquals("/retro-fm/v1/metrics", server.takeRequest().path)
+    }
+
+    @Test
+    fun `native posts carry the source's own token and never the edge key or the shared token`() {
+        answer(200)
+        answer(200)
+        val client = nativeClient()
+        client.postLogs(byteArrayOf(1))
+        client.postTraces(byteArrayOf(3))
+        for (expectedPath in listOf("/retro-fm/v1/logs", "/v1/traces")) {
+            val req = server.takeRequest()
+            assertEquals(expectedPath, req.path)
+            assertEquals("native-id", req.getHeader("CF-Access-Client-Id"))
+            assertEquals("native-secret", req.getHeader("CF-Access-Client-Secret"))
+            // Alloy's receiver reads no key; sending it there only spreads a credential.
+            assertNull(req.getHeader("Authorization"))
+            assertEquals("gzip", req.getHeader("Content-Encoding"))
+        }
+    }
+
+    @Test
+    fun `the level is still read from the edge's v1 config, with the edge's key and the shared token`() {
+        // D4: telemetry-edge stays the config service, behind telemetry-ingest on both clusters.
+        answer(200) { setBody("""{"source":"retro-fm","level":"WARN","flush_interval_s":30}""") }
+        val (config, _) = nativeClient().fetchConfig()
+        assertEquals("WARN", config?.level)
+        val req = server.takeRequest(1, TimeUnit.SECONDS)!!
+        assertEquals("/v1/config", req.path)
+        assertEquals("Bearer the-key", req.getHeader("Authorization"))
+        assertEquals("cf-id", req.getHeader("CF-Access-Client-Id"))
+        assertEquals("cf-secret", req.getHeader("CF-Access-Client-Secret"))
+    }
+
+    @Test
+    fun `half a native token keeps the edge path, unchanged`() {
+        answer(200)
+        val client = EdgeClient(server.url("/").toString(), "the-key", "cf-id", "cf-secret", "native-id", " ")
+        assertFalse(client.native)
+        client.postLogs(byteArrayOf(1))
+        val req = server.takeRequest()
+        assertEquals("/v1/logs", req.path)
+        assertEquals("Bearer the-key", req.getHeader("Authorization"))
+        assertEquals("cf-id", req.getHeader("CF-Access-Client-Id"))
+    }
+
+    @Test
+    fun `a 302 on a native path is the same auth refusal and is not followed`() {
+        // Access in front of the native paths answers a wrong or revoked token exactly as it
+        // does on the edge's: a redirect to its login page.
+        answer(302) { setHeader("Location", server.url("/cdn-cgi/access/login").toString()) }
+        answer(200)
+        val result = nativeClient().postLogs(byteArrayOf(1))
+        assertTrue(result is EdgeResult.Drop && result.auth)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `Alloy's 400 for a body it will not take is a drop, not a retry`() {
+        // The U2 canaries saw an oversized body on the native path answered 400, not 413: the
+        // bytes are the problem, so resending them cannot help.
+        answer(400)
+        val result = nativeClient().postLogs(byteArrayOf(1))
+        assertTrue(result is EdgeResult.Drop && !result.auth)
     }
 }

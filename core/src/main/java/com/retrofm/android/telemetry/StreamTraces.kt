@@ -17,6 +17,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 /**
@@ -42,6 +43,15 @@ interface StreamTraceSink {
 
     /** The player gave up and raised an error; the episode ends here. */
     fun playerError(errorCodeName: String, httpStatus: Int?, reconnectAttempt: Int, remote: Boolean)
+
+    /**
+     * Playback was wanted and audio arrived [durationMs] later ([PlaybackMeter]'s connect).
+     * Reported when it ends, so the span is written whole, back-dated by its duration.
+     */
+    fun connected(durationMs: Long, cause: String, route: String) = Unit
+
+    /** A stall under playing audio lasted [durationMs] and ended as [end] ([PlaybackMeter]). */
+    fun rebuffered(durationMs: Long, route: String, end: String) = Unit
 
     companion object {
         val NONE = object : StreamTraceSink {
@@ -242,6 +252,34 @@ class OtelStreamTraces(
         endEpisode("player_error", error = true)
     }
 
+    override fun connected(durationMs: Long, cause: String, route: String) = synchronized(lock) {
+        span("stream.connect", durationMs)
+            .setAttribute(CONNECT_CAUSE, cause)
+            .setAttribute(ROUTE, route)
+            .setAttribute(DURATION_MS, durationMs)
+            .startSpan()
+            .end(now(), TimeUnit.MILLISECONDS)
+    }
+
+    override fun rebuffered(durationMs: Long, route: String, end: String) = synchronized(lock) {
+        span("stream.rebuffer", durationMs)
+            .setAttribute(REBUFFER_END, end)
+            .setAttribute(ROUTE, route)
+            .setAttribute(DURATION_MS, durationMs)
+            .startSpan()
+            .end(now(), TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * A span reported after the fact, back-dated by [durationMs]. Under the open episode when
+     * there is one, so it sits in the trace with the loads it overlapped; otherwise a trace of
+     * its own. It never OPENS an episode: an episode is the loads' and their end decides it.
+     */
+    private fun span(name: String, durationMs: Long) =
+        tracer.spanBuilder(name)
+            .let { b -> episode?.let { b.setParent(Context.root().with(it)) } ?: b.setNoParent() }
+            .setStartTimestamp(now() - durationMs, TimeUnit.MILLISECONDS)
+
     // One place opens an episode, so its start time and load count are always reset with it: a
     // player error arriving after the last episode closed used to inherit that one's count.
     private fun startEpisode(): Span =
@@ -279,6 +317,9 @@ class OtelStreamTraces(
         val RECONNECT_ATTEMPT: AttributeKey<Long> = AttributeKey.longKey("stream.reconnect_attempt")
         val EPISODE_END: AttributeKey<String> = AttributeKey.stringKey("stream.episode_end")
         val EPISODE_LOADS: AttributeKey<Long> = AttributeKey.longKey("stream.episode_loads")
+        val CONNECT_CAUSE: AttributeKey<String> = AttributeKey.stringKey("stream.connect_cause")
+        val REBUFFER_END: AttributeKey<String> = AttributeKey.stringKey("stream.rebuffer_end")
+        val DURATION_MS: AttributeKey<Long> = AttributeKey.longKey("stream.duration_ms")
     }
 }
 

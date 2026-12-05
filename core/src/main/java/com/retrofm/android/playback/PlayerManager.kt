@@ -42,7 +42,7 @@ class PlayerManager(
      * state, isPlaying and error transition — and from the Cast watchdog's escalations, which
      * are failures the player itself never reports.
      */
-    private val meter = PlaybackMeter(metricSink) { SystemClock.elapsedRealtime() }
+    private val meter = PlaybackMeter(metricSink, traceSink) { SystemClock.elapsedRealtime() }
 
     private var reconnectAttempts = 0
     private var reconnectJob: Job? = null

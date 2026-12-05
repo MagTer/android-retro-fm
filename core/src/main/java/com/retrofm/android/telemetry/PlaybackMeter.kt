@@ -43,39 +43,57 @@ interface PlaybackMetricSink {
  *  - **rebuffer** — audio was playing, playback is still wanted, and the player went
  *    BUFFERING. Counted once per stall, however long it lasts or however it flaps.
  *  - pausing clears both: a wait the user abandoned is not a connect time.
+ *
+ * The same two judgements also go to [traces] as spans (home-server GRAFANA-STACK U3: "traces
+ * for connect … and rebuffer"), from here and not from a second reading of the player, so a
+ * span and its metric can never disagree about what was a connect or a stall. A span carries
+ * what the counter cannot: each stall's duration, and how it ended — `resumed` (audio came
+ * back), `paused` (the user gave up on it) or `died` (the player went IDLE or ENDED: a
+ * reconnect follows, and its connect span is the rest of the outage).
  */
 class PlaybackMeter(
     private val sink: PlaybackMetricSink,
+    private val traces: StreamTraceSink = StreamTraceSink.NONE,
     private val now: () -> Long,
 ) {
     private var connectStartMs: Long? = null
     private var connectCause = CAUSE_START
     private var audible = false
     private var stalled = false
+    private var stallStartMs = 0L
+    private var stallRoute = ROUTE_LOCAL
 
     /** [state] is a Media3 `Player.STATE_*` value; [remote] is the Cast route. */
     fun update(playWhenReady: Boolean, state: Int, isPlaying: Boolean, remote: Boolean) {
         val route = if (remote) ROUTE_REMOTE else ROUTE_LOCAL
         when {
             !playWhenReady -> {
+                endStall(REBUFFER_PAUSED)
                 connectStartMs = null
                 audible = false
-                stalled = false
             }
             isPlaying -> {
-                connectStartMs?.let { sink.connect((now() - it) / 1000.0, connectCause, route) }
+                endStall(REBUFFER_RESUMED)
+                connectStartMs?.let {
+                    val ms = now() - it
+                    sink.connect(ms / 1000.0, connectCause, route)
+                    traces.connected(ms, connectCause, route)
+                }
                 connectStartMs = null
                 audible = true
-                stalled = false
             }
             audible && state == STATE_BUFFERING -> {
-                if (!stalled) sink.rebuffer(route)
+                if (!stalled) {
+                    sink.rebuffer(route)
+                    stallStartMs = now()
+                    stallRoute = route
+                }
                 stalled = true
             }
             audible && (state == STATE_IDLE || state == STATE_ENDED) -> {
                 // The stream died under playing audio; what follows is a reconnect.
+                endStall(REBUFFER_DIED)
                 audible = false
-                stalled = false
                 connectCause = CAUSE_RECONNECT
                 connectStartMs = now()
             }
@@ -84,6 +102,11 @@ class PlaybackMeter(
                 connectStartMs = now()
             }
         }
+    }
+
+    private fun endStall(how: String) {
+        if (stalled) traces.rebuffered(now() - stallStartMs, stallRoute, how)
+        stalled = false
     }
 
     /** A failure the player reported (`onPlayerError`). */
@@ -110,6 +133,9 @@ class PlaybackMeter(
         const val HTTP_NONE = "none"
         const val REASON_CAST_RELOAD = "cast_stall_reload"
         const val REASON_CAST_HAND_BACK = "cast_stall_hand_back"
+        const val REBUFFER_RESUMED = "resumed"
+        const val REBUFFER_PAUSED = "paused"
+        const val REBUFFER_DIED = "died"
 
         /**
          * `ERROR_CODE_IO_BAD_HTTP_STATUS` → `io_bad_http_status`. Media3's code names are a

@@ -66,9 +66,12 @@ class RetroFmApplication : Application() {
                 key = BuildConfig.TELEMETRY_KEY,
                 accessClientId = BuildConfig.TELEMETRY_CF_ID,
                 accessClientSecret = BuildConfig.TELEMETRY_CF_SECRET,
+                nativeClientId = BuildConfig.TELEMETRY_NATIVE_CF_ID,
+                nativeClientSecret = BuildConfig.TELEMETRY_NATIVE_CF_SECRET,
             ),
-            // service.name is overwritten by the edge from the key; it is here for anything
-            // that reads the record before the edge does. Only attributes that are the same for
+            // service.name is overwritten by the edge from the key; on the native path nothing
+            // overwrites it and the tenant is the identity, so it is what Loki labels
+            // service_name within the retro-fm tenant. Only attributes that are the same for
             // the whole life of an install — see TelemetryTree on why session.id is not here.
             resource = Resource.getDefault().merge(
                 Resource.create(
