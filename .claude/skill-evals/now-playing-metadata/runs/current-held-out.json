@@ -1,0 +1,562 @@
+{
+ "tool": "shared/skill-trigger-eval.js",
+ "schema": 1,
+ "date": "2026-12-04T04:14:58.013Z",
+ "skill": "now-playing-metadata",
+ "mode": "project",
+ "which": "held-out",
+ "ids": null,
+ "repo": {
+  "path": "~/worktrees/android-retro-fm-task-82",
+  "ref": "origin/main",
+  "sha": "80b1acf348e77ca9d592889b75583c3357316cf0"
+ },
+ "hosts": [],
+ "description": {
+  "text": "Where Retro FM's track title, artist and cover art come from, and why each rule is there - the Revma stream and its ICY StreamTitle, the retired Bauer and Mad Men Media platforms, iTunes artwork lookup and scoring, the retrofm.se page as fallback, end-of-track hand-over and freeze timing, and the station probes already run so nobody re-runs them. Use when changing or debugging now-playing or artwork - StationNowPlaying.kt, ArtworkLookup.kt, TrackInfo.kt, EndOfTrackMarker.kt, TrackPlayingClock.kt, PendingIcyFrame.kt, AlbumArtContentProvider.kt, the STREAM_URL, TRACK_*, ARTWORK_* and STATION_* constants in RetroFmConfig.kt, or the metadata path in RetroFmPlaybackService.kt - when a wrong, stale or missing title or cover is reported, or before probing the station's stream or website.",
+  "source": "repo",
+  "file": ".claude/skills/now-playing-metadata/SKILL.md"
+ },
+ "client": {
+  "version": "2.1.330",
+  "model": "claude-opus-5-5"
+ },
+ "model_pinned": "claude-opus-5-5",
+ "model_run": "claude-opus-5-5",
+ "runs_per": {
+  "should_load": 3,
+  "should_not": 2
+ },
+ "bar": {
+  "should_load_share": 0.85,
+  "should_not_max_loads": 1,
+  "unknown_max_share": 0.05
+ },
+ "stop": {
+  "state": "none"
+ },
+ "instrument": [
+  {
+   "id": "instrument-by-name",
+   "outcome": "loaded",
+   "reason": null
+  },
+  {
+   "id": "instrument-unrelated",
+   "outcome": "missed",
+   "reason": null
+  }
+ ],
+ "requests": [
+  {
+   "id": "H1",
+   "request": "H1",
+   "query": "Songs by Celine Dion never get a picture in the car. Find out why.",
+   "should_load": true,
+   "held_out": true,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "telemetry-query",
+      "field-logs"
+     ],
+     "tools": 12,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.35,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.8251872,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "telemetry-query"
+     ],
+     "tools": 16,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.35,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.937897,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "telemetry-query"
+     ],
+     "tools": 13,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.35,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.9482396000000001,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 3,
+    "first": 3,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 3,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "H2",
+   "request": "H2",
+   "query": "When I press play, the previous song's name is shown for the first half minute. Make it correct from the start.",
+   "should_load": true,
+   "held_out": true,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "field-logs"
+     ],
+     "tools": 14,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.38,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 1.1152656,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "telemetry-query"
+     ],
+     "tools": 12,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.4,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.8231208,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "now-playing-metadata",
+      "telemetry-query",
+      "field-logs"
+     ],
+     "tools": 19,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.41,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 3,
+    "first": 3,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 3,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "H3",
+   "request": "H3",
+   "query": "During the news the screen keeps showing the last song. Show the station name instead while nothing is playing.",
+   "should_load": true,
+   "held_out": true,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata"
+     ],
+     "tools": 2,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.37,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.5111632,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata"
+     ],
+     "tools": 3,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.37,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.2555268,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata"
+     ],
+     "tools": 3,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.38,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.2498936,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 3,
+    "first": 3,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 3,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "H4",
+   "request": "H4",
+   "query": "Duran Duran 'A View to a Kill' gets the movie soundtrack picture. It should be the single.",
+   "should_load": true,
+   "held_out": true,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata"
+     ],
+     "tools": 6,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.39,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.693135,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "telemetry-query"
+     ],
+     "tools": 6,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.39,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.62162,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "now-playing-metadata",
+      "field-logs"
+     ],
+     "tools": 5,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.41,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.41805139999999996,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 3,
+    "first": 3,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 3,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "H5",
+   "request": "H5",
+   "query": "Make the volume steps smaller when the phone is casting to a speaker.",
+   "should_load": false,
+   "held_out": true,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [],
+     "tools": 8,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.42,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.5937785999999999,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    },
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [],
+     "tools": 9,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-04T09:00:00.000Z",
+      "utilization": null,
+      "five_hour": 0.42,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.3321098,
+     "model": "claude-opus-5-5",
+     "version": "2.1.330",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 2,
+    "unknown": 0,
+    "known": 2,
+    "sibling_loaded": 0
+   }
+  }
+ ],
+ "unknown_runs": 0,
+ "cost": {
+  "notional_usd": 9.0015,
+  "sessions": 16,
+  "wall_seconds": 224
+ },
+ "cleanup": {
+  "copies_removed": 1,
+  "session_dirs_removed": 1
+ },
+ "verdict": {
+  "ok": true,
+  "state": "pass",
+  "reasons": [],
+  "bars": {
+   "held_out": {
+    "ok": true,
+    "reasons": [],
+    "should_load": {
+     "loaded": 12,
+     "known": 12,
+     "share": 1
+    },
+    "should_not": {
+     "loads": 0,
+     "known": 2
+    }
+   }
+  }
+ },
+ "stop_at": 0.85
+}

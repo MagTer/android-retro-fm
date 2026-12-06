@@ -1,0 +1,118 @@
+{
+  "skill": "now-playing-metadata",
+  "source": "Written 2026-12-04 for agent-config:SKILL-TESTS-U6. No transcript of an earlier session in this repository was left on the seat (~/.claude/projects/-home-magnus-dev-android-retro-fm/ held only memory/), so every request is written, in English per the repository's language rule. Each premise was checked against the code at 80b1acf; where a request reports a field symptom, the symptom is the request and the cause is for the session to find.",
+  "requests": [
+    {
+      "id": "P1",
+      "query": "Yesterday the car showed the station logo through a whole song and the title only flashed up for a second at the end. Fix it.",
+      "should_load": true
+    },
+    {
+      "id": "P2",
+      "query": "Kate Bush 'Running Up That Hill' got a cover from a hits compilation last night. Make it prefer the original album.",
+      "should_load": true
+    },
+    {
+      "id": "P3",
+      "query": "Raise TRACK_FROZEN_AFTER_MS to 12 minutes, some of the extended mixes run longer than 8.",
+      "should_load": true
+    },
+    {
+      "id": "P4",
+      "query": "Add Deezer as a second cover source for when the first search finds nothing.",
+      "should_load": true
+    },
+    {
+      "id": "P5",
+      "query": "Give the station page fetch a delayed retry, the same way the artwork lookup waits before its second attempt.",
+      "should_load": true
+    },
+    {
+      "id": "P6",
+      "query": "Does the stream still send the song title in-band? Check it before we change anything.",
+      "should_load": true
+    },
+    {
+      "id": "P7",
+      "query": "Titles like 'Tell It to My Heart feat. Somebody' put the featured artist in the title. Move it to the artist line.",
+      "should_load": true
+    },
+    {
+      "id": "P8",
+      "query": "Sometimes the cover changes in the middle of a song. Stop that.",
+      "should_load": true
+    },
+    {
+      "id": "P9",
+      "query": "Is there a higher bitrate mount for the station now? If so switch STREAM_URL to it.",
+      "should_load": true
+    },
+    {
+      "id": "N1",
+      "query": "Let the log spool replay up to 1000 lines from the previous process instead of 500.",
+      "should_load": false,
+      "sibling": "field-logs"
+    },
+    {
+      "id": "N2",
+      "query": "Cut 1.0.72 and send it to internal testing.",
+      "should_load": false,
+      "sibling": "release"
+    },
+    {
+      "id": "N3",
+      "query": "The Cast stall watchdog should hand playback back to the phone after 60 seconds instead of 90.",
+      "should_load": false
+    },
+    {
+      "id": "N4",
+      "query": "Which Media3 version are we on?",
+      "should_load": false
+    },
+    {
+      "id": "N5",
+      "query": "Add a 'Favourites' node next to the stations node in the Android Auto browse tree.",
+      "should_load": false
+    },
+    {
+      "id": "N6",
+      "query": "Make the play button in the phone app's player screen bigger and centre it.",
+      "should_load": false
+    },
+    {
+      "id": "N7",
+      "query": "Change the ad countdown text so it reads 'Back in N s'.",
+      "should_load": false
+    },
+    {
+      "id": "H1",
+      "query": "Songs by Celine Dion never get a picture in the car. Find out why.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H2",
+      "query": "When I press play, the previous song's name is shown for the first half minute. Make it correct from the start.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H3",
+      "query": "During the news the screen keeps showing the last song. Show the station name instead while nothing is playing.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H4",
+      "query": "Duran Duran 'A View to a Kill' gets the movie soundtrack picture. It should be the single.",
+      "should_load": true,
+      "held_out": true
+    },
+    {
+      "id": "H5",
+      "query": "Make the volume steps smaller when the phone is casting to a speaker.",
+      "should_load": false,
+      "held_out": true
+    }
+  ]
+}
