@@ -6,7 +6,7 @@ touches: [android-retro-fm, home-server]
 open_decisions: [D1, D2, D3, D4, D5]
 constraints:
   android-retro-fm: []
-  home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015, ADR-045]
+  home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, ADR-045, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015]
 units:
   U1: [android-retro-fm, todo]
   U2: [android-retro-fm, todo]
@@ -62,8 +62,9 @@ SDK's exporters, is in the `field-logs` skill and stays as it is.
   comments and `Timber.Tree`; corrected on the PR review.)
   `:app` and `:automotive` have none; the UI layer is silent.
 - Tags in use: `Lifecycle`, `Network`, `Crash`, `Connect`, `MediaLibrary`, `NowPlaying`,
-  `Artwork`, `Station`, `RetroFmCast`, and `PLAYBACK_TAG`. They are string literals at each
-  site, not constants.
+  `Artwork`, `Station`, `RetroFmCast`, and `Playback` (`PLAYBACK_TAG`). Mostly string literals
+  at each site; three are held as constants and duplicated: `PLAYBACK_TAG`, and `TAG =
+  "RetroFmCast"` declared separately in `RetroFmMediaItemConverter` and `CastReceiverProbe`.
 - Levels are a convention nobody wrote down: DEBUG for most state, INFO for lifecycle and
   `isPlaying`, WARN for failures. **At the steady-state level (WARN) the edge receives almost
   nothing**: `app process start`, `isPlaying=…`, `cast transfer`, `onConnect` and every
@@ -71,7 +72,7 @@ SDK's exporters, is in the `field-logs` skill and stays as it is.
   before someone raised the level to DEBUG cannot be read afterwards (the trap the old pipeline's
   notes recorded: a silent investigation is far more likely to be the level than an app fault).
 - Silent catches that discard the cause: `StationNowPlaying.fetch()` returns null on any
-  exception and the caller logs only "page unreachable after N ms"; `AlbumArtContentProvider`'s
+  exception and `artworkUrl` then logs only "page unreachable after N ms"; `AlbumArtContentProvider`'s
   `runCatching` around the download drops the exception type (the WARN names the host only).
   Both are "degrade to a default instead of to unknown, because X" in the working agreement's
   terms.
@@ -139,8 +140,8 @@ nobody has raised the level). Own queue, 500 spans, memory only.
   never become a span attribute or a metric label** (high cardinality and no diagnostic need:
   `eventId` identifies a track within a session). In logs they are today in DEBUG lines
   (`apply`, `icy boundary`, the artwork lookup) **and inside the Cast `LOAD payload` line, which
-  is INFO** (`RetroFmMediaItemConverter`, whole `MediaQueueItem` JSON with its metadata); U3
-  decides whether that line stays whole, and no new line adds a title above DEBUG.
+  is INFO** (`RetroFmMediaItemConverter`, whole `MediaQueueItem` JSON with its metadata, the
+  stream URL (`contentId`) and the artwork URL); U3 decides whether that line stays whole, and no new line adds a title above DEBUG.
 - **R3: every attribute value comes from a closed set**, named in the unit that adds it, with
   the series arithmetic for metrics.
 - **R4: existing names, attribute keys and tags are append-only.** They are a shipped contract:
@@ -319,8 +320,10 @@ decides, tested for one outcome at INFO and one at `ALWAYS` under WARN. Must not
 
 **U3: logging audit and conventions.** Goal: the audit section. Files: every file with a
 `Timber` site, the `field-logs` skill, a new `LogTags` in `telemetry/`. Acceptance: a table in
-the commit body of every re-levelled line (old → new, why); no string-literal tag left
-(`grep -rn 'Timber.tag("' core app` empty); both silent catches log the type (and `fetch()` the non-2xx status), and a test pins
+the commit body of every re-levelled line (old → new, why); no tag string
+defined anywhere but `LogTags` (`grep -rnE 'Timber\.tag\("|const val TAG = "' core app` finds
+only `LogTags`, so the constants above are covered too, which the first form of this check
+would not have been); both silent catches log the type (and `fetch()` the non-2xx status), and a test pins
 the `StationNowPlaying` one; the taxonomy is in the skill. Must not touch: message texts other
 than the two catches (queries saved in the `field-logs` skill match on them, R4).
 
@@ -338,8 +341,13 @@ The commit carries `Plan: android-retro-fm/docs/planning/OBSERVABILITY-DESIGN.md
 a sibling for the now-playing and cold-start judgements), `Telemetry.kt`, the feeding sites,
 tests. Acceptance: each metric has a test that records it through the pure class and one that
 the name and attribute keys match the home-server declaration (a constant both read, R4); a
-`TelemetryTest` case flushes twice (the LEGACY self-metric lesson in `field-logs`). Must not
-touch: the three existing instruments.
+`TelemetryTest` case flushes twice (the LEGACY self-metric lesson in `field-logs`). **The
+metric queue is sized from the number of metrics:** `Telemetry.metricQueue` holds 180 items,
+commented "3 metrics × an hour of one-minute exports", and each export adds one item per
+metric, so with 12 metrics it would fill in 15 minutes offline and every loss writes a
+`telemetry buffer overflow` WARN (found by the PR review 2026-12-07). U5 derives the size from
+the metric count (metrics × 60) and a test shows an hour of offline exports of all metrics fits
+without a drop. Must not touch: the three existing instruments' names and attributes.
 
 **U6: now-playing spans and the pure recorder.** Goal: F3. After U2. Files: a new
 `playback/TrackTraceRecorder.kt`, `RetroFmPlaybackService.kt` (calls only),
