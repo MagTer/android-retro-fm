@@ -108,8 +108,10 @@ nobody has raised the level). Own queue, 500 spans, memory only.
   → late artwork. Its pieces log at DEBUG separately; no signal says "this track took N s to show
   a cover, from source X". Wrong and slow covers were the most-investigated bugs
   (`now-playing-metadata` skill) and each time were reconstructed from timestamps.
-- **F4: Cast has counters for failures only** (`cast_stall_reload`, `cast_stall_hand_back` as
-  error reasons) and nothing for how long a transfer takes to become audible, the number the
+- **F4: Cast has no measure of a transfer.** A receiver stall already counts as
+  `retrofm_rebuffer_total{route=remote}` and a `stream.rebuffer` span, and the watchdog's
+  escalations as error reasons (`cast_stall_reload`, `cast_stall_hand_back`), but nothing says
+  how long a transfer takes to become audible, the number the
   1.0.70/71 work was measured by hand with (AGENTS.md: 3.2 s and 2.6 s, n=2).
 - **F5: cold start has no signal.** The 2026-08-13 stale-binding case ("root answered,
   `onGetChildren` never called", AGENTS.md) was found by reading a log for a missing line. A
@@ -159,7 +161,8 @@ Logs are already gated on the device. The question is the other two signals.
   the request. It removes the connection traces at the steady-state level, which are the reason
   they were built; not recommended.
 - *(c) Leave spans ungated.* Least work; breaks the request (a new span per track boundary,
-  roughly 20–40 an hour, would go out at any level).
+  roughly 15–20 an hour, derived from AGENTS.md's 20–40 `retrofm.se` requests an hour at one
+  to three per change, would go out at any level).
 
 If it stays open: U2, U6, U7 and U8 cannot start; U1, U3, U4 and U5 can.
 
@@ -237,18 +240,26 @@ reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceS
   `nowplaying_fallback_total` reason: `scheduleStaleInfoReset` → `stale`, `maybeHandleIdleGap`
   → `idle_gap`, `armHandoverTimeout` → `end_of_track`, `maybeHandleFrozenMetadata` → `frozen`,
   an empty ICY frame with nothing to keep → `empty`.
-- *U7, Cast:* `cast.transfer` from `LOCAL -> REMOTE` to the first `isPlaying` (floor INFO) with
+- *U7, Cast:* `cast.transfer` from `LOCAL -> REMOTE` to the first `isPlaying`, written whole at its end like U8's (INFO when it played, `ALWAYS` when
+  it stalled, `result=stalled`), with
   `cast.receiver_model` (the model, never the friendly name, as the log line already does) and
   `cast.nudge_fired`; the watchdog's `RELOAD`/`HAND_BACK` as spans at `ALWAYS` (they are the
   failure the stall metric already counts). Coming back (REMOTE → LOCAL) is a span too, with
   the policy's decision (`silenced` true/false).
 - *U8, cold start:* `app.cold_start` from `RetroFmApplication.onCreate` to the first
   `isPlaying`, with milestone events `service_created`, `library_root`, `get_children`,
-  `play_requested`, `playing` (floor INFO). The span ending without `get_children` is the
-  stale-binding signature written as data, not as an absence in a log. A start that never
-  reaches playing within a cap ends as `no_children` (the library never asked for children) or `timeout` (it did, and audio never came) at floor `ALWAYS`. A process
-  killed before the end loses the span (memory-only queue, as today); the plan says so rather
-  than spooling spans.
+  `play_requested`, `playing`. The span ending without `get_children` is the stale-binding
+  signature written as data, not as an absence in a log. A start that never reaches playing
+  within a cap ends as `no_children` (the library never asked for children) or `timeout` (it
+  did, and audio never came).
+  **The floor is chosen when the start ends, not when it begins** (found by the PR review
+  2026-12-07: a floor is decided when a span starts, so a span begun at INFO would be
+  non-recording at WARN from its first instant and the failure F5 exists for would never be
+  sent). So the recorder keeps the milestones in memory and creates the span at the end,
+  back-dated by its duration, the way `stream.connect` and `stream.rebuffer` already are: a
+  start that reached `playing` is INFO, one that ended `no_children` or `timeout` is `ALWAYS`. A
+  process killed before the end loses the milestones (memory only, as today); the plan says so
+  rather than spooling spans.
 
 **The audit (U3).** One pass over every `Timber` call site and every swallowed exception,
 producing: a `LogTags` object replacing the string literals (values unchanged, R4); a written
@@ -283,7 +294,8 @@ outside carrying neither; seen red first. Must not touch: existing span and attr
 `StreamTraces.kt`, tests. Acceptance: `TelemetryTest` cases at DEBUG, INFO and WARN for each
 floor, and the existing "episode at level WARN" case unchanged and green; `stream.*` keeps
 `ALWAYS`; a gated-out child leaves its episode one trace; unknown-level spans are judged at
-send. Must not touch: the metric path, the log path's gating.
+send; a span written whole at its end (the `stream.connect` shape) takes the floor its outcome
+decides, tested for one outcome at INFO and one at `ALWAYS` under WARN. Must not touch: the metric path, the log path's gating.
 
 **U3: logging audit and conventions.** Goal: the audit section. Files: every file with a
 `Timber` site, the `field-logs` skill, a new `LogTags` in `telemetry/`. Acceptance: a table in
