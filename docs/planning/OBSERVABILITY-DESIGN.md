@@ -1,9 +1,10 @@
 ---
 key: OBSERVABILITY
-status: proposed
+status: signed
 purpose: Go through the whole app and give it logs, metrics and traces that answer "what happened on that drive" without a rebuild, with every signal obeying the log level the operator sets over the network.
 touches: [android-retro-fm, home-server]
-open_decisions: [D1, D2, D3, D4, D5]
+signed: 2026-12-07
+open_decisions: []
 constraints:
   android-retro-fm: []
   home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, ADR-045, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015]
@@ -34,7 +35,7 @@ units_done: []
 
 Written 2026-12-07 at the operator's request, while home-server's `GRAFANA-STACK` is being
 finished and this app has just gained span export (`stream.*`, 2026-12-04/05). Nothing here
-is built. The operator signs it, then a conductor executes the units.
+is built. Signed by the operator on 2026-12-07 with every decision as recommended (D1–D5 below); a conductor executes the units.
 
 **How this was made.** Every claim in "What exists today" was read from the code at
 `origin/main` 07f7fb8 (the counts are from `grep` that day; they are moving values, re-run the
@@ -190,7 +191,7 @@ Logs are already gated on the device. The question is the other two signals.
   one to three per change bound it, and a 3–4 minute song gives 15–20 as an assumption, not a
   measurement, would go out at any level).
 
-If it stays open: U2, U6, U7 and U8 cannot start; U1, U3, U4 and U5 can.
+**Decided 2026-12-07 by the operator: (a), tiered.**
 
 **D2: should the app ship below-level lines around a failure ("breadcrumbs")?**
 At WARN, a failure arrives alone and the DEBUG lines that explain it were never sent. A ring
@@ -204,14 +205,14 @@ buffer of the last N sub-level lines, attached when a WARN/ERROR fires, would ex
   looser reading of the level) and is a changed wire contract. Re-open if (a) proves
   insufficient after U10.
 
-If it stays open: nothing is blocked; U3 assumes (a).
+**Decided 2026-12-07 by the operator: (a), no breadcrumbs.**
 
 **D3: trace/log correlation fields.** Add `session.id` to every span and `trace_id`/`span_id`
 to log records written while an episode (or any recording span) is open. *Recommended: yes.* It
 adds two attributes to spans and two to the records of an episode, no new metric series. Costs a
 few bytes per record and a thread-safety point (records are written from several threads; the
 open span is read under the existing lock in `OtelStreamTraces`). Without it F1 stays. Blocks
-U1 only.
+U1 only. **Decided 2026-12-07 by the operator: yes.**
 
 **D4: the new metric set and its budget.** Recommended set below; the ceiling is **250 series
 in total** (the edge's cap is 500 a day; today ~70). The estimate is arithmetic, not a
@@ -236,12 +237,12 @@ the PR review: the first draft counted bounds + 2 and said 120 and 190; the seco
 the cold-start metric two outcomes where U8 has three (135 and 205). Open sub-question, **unmeasured**: whether the
 resource attributes `service.version` and `device.model.name` multiply series on the native
 path (Mimir may carry them as `target_info` or promote them to labels). U4 reads it from the
-lab before U5 is written. If it stays open: U4 and U5 wait.
+lab before U5 is written. U4 answers it; it is a measurement, not a decision. **Decided 2026-12-07 by the operator: the whole set above, ceiling 250 series.**
 
 **D5: alerting.** *Recommended: none in this plan.* The source is `expect: on-demand` (silent
 whenever the car is off), so an alert on absence would fire on every parked day, and under
 home-server:ADR-034 "unknown alarms". Alerts on the new data are a separate plan with their own
-design. Dashboard only (U9). If it stays open: nothing is blocked.
+design. Dashboard only (U9). **Decided 2026-12-07 by the operator: no alerts, dashboard only.**
 
 ## Design
 
