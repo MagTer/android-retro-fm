@@ -56,8 +56,10 @@ SDK's exporters, is in the `field-logs` skill and stays as it is.
 
 ### Logs
 
-- **~88 `Timber` call sites** in 11 files (`grep -rn 'Timber\.' core/src/main app/src/main`).
-  `RetroFmPlaybackService` 31, `PlayerManager` 18, `RetroFmApplication` 5, the rest ≤4 each.
+- **70 `Timber` call sites** in 10 files (`grep -rnE 'Timber\.(tag\(|[diwev]\()' --include=*.kt
+  core/src/main app/src/main`, re-run 2026-12-07). `RetroFmPlaybackService` 31, `PlayerManager`
+  18, the rest ≤4 each. (The first draft said 88 in 11: a looser grep that also matched imports,
+  comments and `Timber.Tree`; corrected on the PR review.)
   `:app` and `:automotive` have none; the UI layer is silent.
 - Tags in use: `Lifecycle`, `Network`, `Crash`, `Connect`, `MediaLibrary`, `NowPlaying`,
   `Artwork`, `Station`, `RetroFmCast`, and `PLAYBACK_TAG`. They are string literals at each
@@ -169,8 +171,9 @@ Logs are already gated on the device. The question is the other two signals.
   the request. It removes the connection traces at the steady-state level, which are the reason
   they were built; not recommended.
 - *(c) Leave spans ungated.* Least work; breaks the request (a new span per track boundary,
-  roughly 15–20 an hour, derived from AGENTS.md's 20–40 `retrofm.se` requests an hour at one
-  to three per change, would go out at any level).
+  somewhere between about 7 and 40 an hour: AGENTS.md's 20–40 `retrofm.se` requests an hour at
+  one to three per change bound it, and a 3–4 minute song gives 15–20 as an assumption, not a
+  measurement, would go out at any level).
 
 If it stays open: U2, U6, U7 and U8 cannot start; U1, U3, U4 and U5 can.
 
@@ -260,6 +263,15 @@ reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceS
   signature written as data, not as an absence in a log. A start that never reaches playing
   within a cap ends as `no_children` (the library never asked for children) or `timeout` (it
   did, and audio never came).
+  **Only a start where audio was expected is judged** (found by the PR review 2026-12-07: a
+  phone opened to browse, or a process started by a media button, would otherwise read as the
+  stale-binding signature at the always-sent floor and pollute the metric). Audio is expected on
+  the car, where every healthy cold start reaches `playWhenReady=true` by itself (AGENTS.md), so
+  there a start that does not play within the cap is judged; `play_requested` cannot be the test
+  there, because the stale binding is exactly the case where it never comes. Elsewhere a start
+  is judged only once `play_requested` has been seen. A start not judged emits no span and no
+  metric: silence on a phone nobody pressed play on is normal, not a finding. The surface is
+  read from `FEATURE_AUTOMOTIVE`, which `PlayerManager` already reads.
   **The floor is chosen when the start ends, not when it begins** (found by the PR review
   2026-12-07: a floor is decided when a span starts, so a span begun at INFO would be
   non-recording at WARN from its first instant and the failure F5 exists for would never be
@@ -345,7 +357,8 @@ do (U10). Must not touch: `CastHandOverPolicy` semantics, the `CAST_*` constants
 **U8: cold-start trace.** Goal: F5. After U2. Files: `RetroFmApplication.kt`,
 `RetroFmPlaybackService.kt` (the library callbacks), `PlayerManager.kt`, a new pure
 `ColdStartRecorder`, tests. Acceptance: tests for a healthy start, a start with no
-`get_children`, and a process that never reaches playing. Must not touch: the order of work in
+`get_children`, a process that never reaches playing, and a phone start where nobody asked for
+audio (nothing emitted, neither span nor metric). Must not touch: the order of work in
 `onCreate` (the car boot is time-sensitive; nothing here may add main-thread work).
 
 **U9: dashboard (home-server, todo).** Goal: F8. After U10, whose device run is what puts data
