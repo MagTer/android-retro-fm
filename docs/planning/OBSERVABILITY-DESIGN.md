@@ -1,0 +1,356 @@
+---
+key: OBSERVABILITY
+status: proposed
+purpose: Go through the whole app and give it logs, metrics and traces that answer "what happened on that drive" without a rebuild, with every signal obeying the log level the operator sets over the network.
+touches: [android-retro-fm, home-server]
+open_decisions: [D1, D2, D3, D4, D5]
+constraints:
+  android-retro-fm: []
+  home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015, ADR-045]
+units:
+  U1: [android-retro-fm, todo]
+  U2: [android-retro-fm, todo]
+  U3: [android-retro-fm, todo]
+  U4: [home-server, chat]
+  U5: [android-retro-fm, todo]
+  U6: [android-retro-fm, todo]
+  U7: [android-retro-fm, todo]
+  U8: [android-retro-fm, todo]
+  U9: [home-server, todo]
+  U10: [android-retro-fm, chat]
+units_after:
+  U2: [U1]
+  U5: [U4]
+  U6: [U2]
+  U7: [U2]
+  U8: [U2]
+  U9: [U5, U6, U7, U8]
+  U10: [U9]
+units_merged: []
+units_done: []
+---
+
+# Observability for Retro FM: a survey of the app and a plan
+
+Written 2026-12-07 at the operator's request, while home-server's `GRAFANA-STACK` is being
+finished and this app has just gained span export (`stream.*`, 2026-12-04/05). Nothing here
+is built. The operator signs it, then a conductor executes the units.
+
+**How this was made.** Every claim in "What exists today" was read from the code at
+`origin/main` 07f7fb8 (the counts are from `grep` that day; they are moving values, re-run the
+command before quoting them). Home-server's metric allowlist was read from
+`clusters/base/telemetry/sources/retro-fm.yaml`. **Not looked up:** the OpenTelemetry SDK APIs
+the units will use (sampler, `Span.current()`, log-record context), because no unit has started;
+each unit checks them against the version `core/build.gradle.kts` pins, and a unit that finds an
+assumption below wrong says so in its commit body and corrects this plan in place.
+
+## What exists today
+
+### The pipeline (sound, do not rebuild)
+
+`Timber` → `TelemetryTree` → OTel logger → `EdgeQueue` → `EdgeClient`; `PlaybackMeter` → three
+metrics; `OtelStreamTraces` → spans. Spool to disk after a failed send. Level from `GET
+/v1/config` every flush interval, applied on the device by `SeverityGate` (`admitsAtEmit`
+before the answer, `admitsForSend` after). The pipeline's own design, and why it avoids the
+SDK's exporters, is in the `field-logs` skill and stays as it is.
+
+### Logs
+
+- **~88 `Timber` call sites** in 11 files (`grep -rn 'Timber\.' core/src/main app/src/main`).
+  `RetroFmPlaybackService` 31, `PlayerManager` 18, `RetroFmApplication` 5, the rest ≤4 each.
+  `:app` and `:automotive` have none; the UI layer is silent.
+- Tags in use: `Lifecycle`, `Network`, `Crash`, `Connect`, `MediaLibrary`, `NowPlaying`,
+  `Artwork`, `Station`, `RetroFmCast`, and `PLAYBACK_TAG`. They are string literals at each
+  site, not constants.
+- Levels are a convention nobody wrote down: DEBUG for most state, INFO for lifecycle and
+  `isPlaying`, WARN for failures. **At the steady-state level (WARN) the edge receives almost
+  nothing**: `app process start`, `isPlaying=…`, `cast transfer`, `onConnect` and every
+  `NowPlaying` line are INFO or DEBUG and never leave the device. An incident that happened
+  before someone raised the level to DEBUG cannot be read afterwards (the trap the old pipeline's
+  notes recorded: a silent investigation is far more likely to be the level than an app fault).
+- Silent catches that discard the cause: `StationNowPlaying.fetch()` returns null on any
+  exception and the caller logs only "page unreachable after N ms"; `AlbumArtContentProvider`'s
+  `runCatching` around the download drops the exception type (the WARN names the host only).
+  Both are "degrade to a default instead of to unknown, because X" in the working agreement's
+  terms.
+- Libraries are deliberately not captured (ExoPlayer logs data-source URIs; this CDN's URL
+  carries a token). Stays.
+- `Timber.DebugTree()` is planted unconditionally, release included (`RetroFmApplication`
+  `onCreate`): logcat only, harmless to the wire, noted so nobody mistakes it for the sink.
+
+### Metrics
+
+Three, a shipped contract: `retrofm_stream_connect_seconds{cause,route}`,
+`retrofm_rebuffer_total{route}`, `retrofm_playback_errors_total{reason,http_class}`. ~70 series
+against a 500-a-day budget (`field-logs` skill). **Not gated by level, and cheap**: aggregates,
+no per-event bytes. **A new name is dropped inside a request answered 200** unless home-server
+declares it first (`retro-fm.yaml` `names`, and `alloy-ingest.yaml` on the native path).
+
+### Traces
+
+`stream.episode` → `stream.load` per Media3 load, plus `stream.connect` and `stream.rebuffer`
+from `PlaybackMeter`. **Deliberately not gated by level** (`field-logs`, "Not gated by the
+log level": a connection trace is wanted exactly when the stream misbehaves, which is when
+nobody has raised the level). Own queue, 500 spans, memory only.
+
+## Findings
+
+- **F1: nothing ties a span to a log line.** Log records carry `session.id` and `seq`; spans
+  carry neither (`grep -n -i session core/.../telemetry/StreamTraces.kt` is empty), and log
+  records carry no `trace_id`/`span_id`. Grafana can show the trace and the logs but cannot jump
+  between them; the only join is wall-clock time.
+- **F2: spans ignore the level**, so the operator's setting cannot reduce them and a new span
+  family would be sent whatever the level. Right for `stream.*`, wrong as a rule for everything
+  this plan adds. The request behind this plan ("signals respect the log level") has no answer
+  for spans today.
+- **F3: the whole now-playing path is invisible as a unit.** ICY boundary → iTunes lookup (up
+  to `ARTWORK_LOOKUP_ATTEMPTS`, with a retry delay) → possibly `retrofm.se` → `applyTrackMetadata`
+  → late artwork. Its pieces log at DEBUG separately; no signal says "this track took N s to show
+  a cover, from source X". Wrong and slow covers were the most-investigated bugs
+  (`now-playing-metadata` skill) and each time were reconstructed from timestamps.
+- **F4: Cast has counters for failures only** (`cast_stall_reload`, `cast_stall_hand_back` as
+  error reasons) and nothing for how long a transfer takes to become audible, the number the
+  1.0.70/71 work was measured by hand with (AGENTS.md: 3.2 s and 2.6 s, n=2).
+- **F5: cold start has no signal.** The 2026-08-13 stale-binding case ("root answered,
+  `onGetChildren` never called", AGENTS.md) was found by reading a log for a missing line. A
+  milestone record per start makes the absence a thing the data states.
+- **F6: the telemetry client's own state is logcat-only**, on purpose (a log line about the
+  log pipeline would loop), and the WARN `telemetry buffer overflow` is the single exception. A
+  refused edge, a level change, a replayed spool leave no mark in the store.
+- **F7: two swallowed causes** (the silent catches above).
+- **F8: no dashboard, no query set.** The `field-logs` skill has queries; Grafana has no
+  Retro FM board.
+
+## Rules this plan holds itself to
+
+- **R1: every signal is either gated by the level or exempt for a stated reason.** No third
+  case. The exemptions are in D1.
+- **R2: never a URL, a token, a cookie or a person.** Hosts only. **Track title and artist stay
+  in DEBUG log lines, where they are today, and never become a span attribute or a metric
+  label** (high cardinality and no diagnostic need: `eventId` identifies a track within a
+  session).
+- **R3: every attribute value comes from a closed set**, named in the unit that adds it, with
+  the series arithmetic for metrics.
+- **R4: existing names, attribute keys and tags are append-only.** They are a shipped contract:
+  a dashboard or a saved query is built on them.
+- **R5: logic lives in a pure class `:core`'s suite can reach.** `RetroFmPlaybackService` and
+  `PlayerManager`'s wiring have no harness; a service edit only calls the extracted class
+  (`TrackPlayingClock` is the precedent).
+- **R6: an absent attribute says why** (`unknown, because …`), never a default.
+- **R7: a new metric name is declared in home-server first** (U4 before U5), or it vanishes
+  inside a 200.
+- **R8: each unit's test is seen red before the change** and its commit body says so.
+- **R9: `:automotive` must not gain a gms dependency**; nothing here may need Play services.
+
+## Decisions for the operator
+
+**D1: what "respects the log level" means for spans and metrics.**
+Logs are already gated on the device. The question is the other two signals.
+- *(a, recommended) Tiered.* Metrics are never gated: they are aggregates with a fixed series
+  budget and cost almost no bytes, and a gated counter would read as zero when it was merely
+  switched off. Spans each declare a severity floor, and the existing `SeverityGate` decides
+  with the same rule as logs (below the level → never created; before the first answer from the
+  edge → created and judged at send time, like a log record). The existing `stream.*` family and
+  the Cast escalations keep an **always** floor, because that is the reason they exist
+  (operator, 2026-12-04). New spans take INFO or DEBUG, so a WARN steady state sends only the
+  failure-shaped ones and raising to DEBUG sends the full pipeline. Cost: one more concept
+  (`SpanFloor`) and an orphan rule (a child gated out of an episode does not break the episode).
+- *(b) Gate every span, `stream.*` included.* Simplest to explain, and the literal reading of
+  the request. It removes the connection traces at the steady-state level, which are the reason
+  they were built; not recommended.
+- *(c) Leave spans ungated.* Least work; breaks the request (a new span per track boundary,
+  roughly 20–40 an hour, would go out at any level).
+
+If it stays open: U2, U6, U7 and U8 cannot start; U1, U3, U4 and U5 can.
+
+**D2: should the app ship below-level lines around a failure ("breadcrumbs")?**
+At WARN, a failure arrives alone and the DEBUG lines that explain it were never sent. A ring
+buffer of the last N sub-level lines, attached when a WARN/ERROR fires, would explain it.
+- *(a, recommended) No.* It sends data the level says not to send, which is the property
+  `SeverityGate` exists for ("below the level is never sent"). Instead make the WARN level
+  sufficient: where the audit (U3) finds an event class whose only evidence is DEBUG, it is
+  promoted to a line at the level the taxonomy gives it, or covered by a metric or an
+  always-on span, which carry "how long, how often" better than a log line does.
+- *(b) Yes, bounded.* Better first-failure diagnosis; needs its own design (size, redaction, a
+  looser reading of the level) and is a changed wire contract. Re-open if (a) proves
+  insufficient after U10.
+
+If it stays open: nothing is blocked; U3 assumes (a).
+
+**D3: trace/log correlation fields.** Add `session.id` to every span and `trace_id`/`span_id`
+to log records written while an episode (or any recording span) is open. *Recommended: yes.* It
+adds two attributes to spans and two to the records of an episode, no new metric series. Costs a
+few bytes per record and a thread-safety point (records are written from several threads; the
+open span is read under the existing lock in `OtelStreamTraces`). Without it F1 stays. Blocks
+U1 only.
+
+**D4: the new metric set and its budget.** Recommended set below; the ceiling is **250 series
+in total** (the edge's cap is 500 a day; today ~70). The estimate is arithmetic, not a
+measurement; U4 and U10 measure it.
+
+| Metric (type) | Attributes (closed sets) | ≈ series |
+|---|---|---|
+| `retrofm_artwork_lookup_seconds` (histogram, 5 bounds) | `source` itunes/station × `result` hit/miss/error | 42 |
+| `retrofm_nowplaying_apply_seconds` (histogram, 6 bounds) | `art` itunes/station/none | 24 |
+| `retrofm_nowplaying_fallback_total` | `reason` frozen/stale/end_of_track/idle_gap/empty | 5 |
+| `retrofm_icy_frames_total` | `kind` title/empty/repeat/held/expired | 5 |
+| `retrofm_cast_transfer_seconds` (histogram, 6 bounds) | `result` playing/stalled | 16 |
+| `retrofm_cold_start_seconds` (histogram, 6 bounds) | `outcome` playing/no_children | 16 |
+| `retrofm_network_events_total` | `event` lost/available × `transport` wifi/cellular/other/unknown | 8 |
+| `retrofm_telemetry_events_total` | `event` refused/dropped/replayed/level_changed/unavailable | 5 |
+| `retrofm_process_start_total` | none | 1 |
+
+About 120 new, about 190 of 500 with today's. Open sub-question, **unmeasured**: whether the
+resource attributes `service.version` and `device.model.name` multiply series on the native
+path (Mimir may carry them as `target_info` or promote them to labels). U4 reads it from the
+lab before U5 is written. If it stays open: U4 and U5 wait.
+
+**D5: alerting.** *Recommended: none in this plan.* The source is `expect: on-demand` (silent
+whenever the car is off), so an alert on absence would fire on every parked day, and under
+home-server:ADR-034 "unknown alarms". Alerts on the new data are a separate plan with their own
+design. Dashboard only (U9). If it stays open: nothing is blocked.
+
+## Design
+
+**Level plumbing (U2).** `SeverityGate` already maps a name to a floor. A span site declares a
+`SpanFloor` (`ALWAYS`, `INFO`, `DEBUG`) next to its name and asks the gate at start. Gated out =
+a non-recording span, and a child started under it attaches to the nearest recording ancestor,
+so an episode with its INFO children cut still reads as one trace. Before the first
+`/v1/config` answer spans are created and judged when sent, exactly as log records are, so a car
+boot offline loses nothing the level would have allowed. `spanQueue.drain` takes the same
+`admit` predicate `logQueue` already takes. `TelemetryTest` gets the counterpart of its existing
+"episode at level WARN" case for each floor.
+
+**The recorders (U6, U7, U8).** One pure class each, fed by the service and `PlayerManager`,
+reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceSink` and
+`PlaybackMetricSink` already have, so telemetry-off stays "no exporter, no thread, no request":
+- *U6, now-playing:* a `nowplaying.track` span per ICY boundary (floor INFO) with children
+  `artwork.lookup` (one per source and attempt, floor DEBUG; host and attempt, never a query)
+  and `nowplaying.apply`. Attributes: `track.event_id`, `artwork.source`, `artwork.outcome`,
+  `nowplaying.late` (the cover arrived after the first apply), `nowplaying.fallback_reason` when
+  it ended in branding. Fed from `onIcyTrackMetadata`, `applyTrackMetadata` and the fallback
+  sites (`scheduleStaleInfoReset`, `maybeHandleIdleGap`, `armHandoverTimeout`,
+  `maybeHandleFrozenMetadata`), each of which today logs on its own line.
+- *U7, Cast:* `cast.transfer` from `LOCAL -> REMOTE` to the first `isPlaying` (floor INFO) with
+  `cast.receiver_model` (the model, never the friendly name, as the log line already does) and
+  `cast.nudge_fired`; the watchdog's `RELOAD`/`HAND_BACK` as spans at `ALWAYS` (they are the
+  failure the stall metric already counts). Coming back (REMOTE → LOCAL) is a span too, with
+  the policy's decision (`silenced` true/false).
+- *U8, cold start:* `app.cold_start` from `RetroFmApplication.onCreate` to the first
+  `isPlaying`, with milestone events `service_created`, `library_root`, `get_children`,
+  `play_requested`, `playing` (floor INFO). The span ending without `get_children` is the
+  stale-binding signature written as data, not as an absence in a log. A start that never
+  reaches playing within a cap ends as `no_children`/`timeout` at floor `ALWAYS`. A process
+  killed before the end loses the span (memory-only queue, as today); the plan says so rather
+  than spooling spans.
+
+**The audit (U3).** One pass over every `Timber` call site and every swallowed exception,
+producing: a `LogTags` object replacing the string literals (values unchanged, R4); a written
+level taxonomy in the `field-logs` skill (ERROR = something the user hears or sees broken;
+WARN = a failure the app recovered from, or a refusal; INFO = a state change a session needs in
+order to be read afterwards; DEBUG = detail); the two silent catches logging their exception
+type (never the message: it can carry a URL, and `TelemetryTree.redact` is the backstop, not
+the plan); re-levelling any line the taxonomy puts in a different class, listed in the commit
+body one by one; and, for each event class whose only evidence is DEBUG (D2 a), either a
+promoted line or a metric from U5. `RetroFmMediaItemConverter`'s INFO `LOAD payload` (the whole
+JSON) is checked for wire size and for anything the hygiene contract forbids before it is left
+at INFO.
+
+**Telemetry self-observability (U5, F6).** `Telemetry.report()` and the overflow, replay and
+level paths also count into `retrofm_telemetry_events_total`. The logcat lines stay as they are.
+
+## Units
+
+Verification for every app unit: `./gradlew :core:testDebugUnitTest --rerun` before and after,
+and, where a unit adds OpenTelemetry classes, `./gradlew :app:bundleRelease
+:automotive:bundleRelease` once, because R8 rules show only in a release build (AGENTS.md,
+Build). A service or `PlayerManager` edit is *wired* only when a build is seen on a device
+(U10); the suite proves the extracted class, and each unit says which level it reaches.
+
+**U1: correlation.** Goal: F1, per D3. Files: `telemetry/StreamTraces.kt`, `TelemetryTree.kt`,
+`Telemetry.kt`, their tests. Acceptance: a test shows `session.id` on every span kind and a
+record written inside an open episode carrying that episode's `trace_id` and `span_id`, and one
+outside carrying neither; seen red first. Must not touch: existing span and attribute names,
+`EdgeClient`, `EdgeQueue`.
+
+**U2: spans obey the level.** Goal: D1 (a). Files: `telemetry/SeverityGate.kt`, `Telemetry.kt`,
+`StreamTraces.kt`, tests. Acceptance: `TelemetryTest` cases at DEBUG, INFO and WARN for each
+floor, and the existing "episode at level WARN" case unchanged and green; `stream.*` keeps
+`ALWAYS`; a gated-out child leaves its episode one trace; unknown-level spans are judged at
+send. Must not touch: the metric path, the log path's gating.
+
+**U3: logging audit and conventions.** Goal: the audit section. Files: every file with a
+`Timber` site, the `field-logs` skill, a new `LogTags` in `telemetry/`. Acceptance: a table in
+the commit body of every re-levelled line (old → new, why); no string-literal tag left
+(`grep -rn 'Timber.tag("' core app` empty); both silent catches log the type, and a test pins
+the `StationNowPlaying` one; the taxonomy is in the skill. Must not touch: message texts other
+than the two catches (queries saved in the `field-logs` skill match on them, R4).
+
+**U4: declare the new metrics (home-server, chat).** Goal: R7 and D4's measurement. Files:
+`clusters/base/telemetry/sources/retro-fm.yaml`, `clusters/base/grafana-stack/v1/alloy-ingest.yaml`,
+`scripts/check-telemetry-sources.py` if it needs the names; lab first (home-server:ADR-019).
+Acceptance: each new name admitted on the lab by a canary, as `GRAFANA-STACK` did for the
+three (an undeclared name is dropped inside a 200, so the canary reads the store, not the
+status); the `service.version` / `device.model.name` series question answered from the lab and
+written into D4. Must not touch: production's ingest route or tokens (home-server:ADR-022).
+The commit carries `Plan: android-retro-fm/docs/planning/OBSERVABILITY-DESIGN.md` and
+`Unit: android-retro-fm:OBSERVABILITY-U4`.
+
+**U5: the new metrics.** Goal: D4's table. After U4. Files: `telemetry/PlaybackMeter.kt` (and
+a sibling for the now-playing and cold-start judgements), `Telemetry.kt`, the feeding sites,
+tests. Acceptance: each metric has a test that records it through the pure class and one that
+the name and attribute keys match the home-server declaration (a constant both read, R4); a
+`TelemetryTest` case flushes twice (the LEGACY self-metric lesson in `field-logs`). Must not
+touch: the three existing instruments.
+
+**U6: now-playing spans and the pure recorder.** Goal: F3. After U2. Files: a new
+`playback/TrackTraceRecorder.kt`, `RetroFmPlaybackService.kt` (calls only),
+`data/api/ArtworkLookup.kt`, `StationNowPlaying.kt`, tests. Acceptance: the recorder's test
+replays the shapes the existing `ArtworkLookupTest` and `EndOfTrackMarkerTest` already encode
+(hit, miss, late cover, each fallback reason) and reads the resulting spans; a service run on
+a device is **not** covered by the suite and is U10's. Must not touch: the scoring in
+`ArtworkLookup.pick`, the timing constants.
+
+**U7: Cast spans.** Goal: F4. After U2. Files: `playback/PlayerManager.kt`,
+`CastStallWatchdog.kt`, `CastLiveEdgeNudge.kt`, a new pure `CastTransferRecorder`, tests.
+Acceptance as U6; the Cast path is exercised on a phone with a receiver, which the suite cannot
+do (U10). Must not touch: `CastHandOverPolicy` semantics, the `CAST_*` constants.
+
+**U8: cold-start trace.** Goal: F5. After U2. Files: `RetroFmApplication.kt`,
+`RetroFmPlaybackService.kt` (the library callbacks), `PlayerManager.kt`, a new pure
+`ColdStartRecorder`, tests. Acceptance: tests for a healthy start, a start with no
+`get_children`, and a process that never reaches playing. Must not touch: the order of work in
+`onCreate` (the car boot is time-sensitive; nothing here may add main-thread work).
+
+**U9: dashboard (home-server, todo).** Goal: F8. After U5–U8 have shipped data on the lab.
+Files: `clusters/base/telemetry/dashboards/` only. Acceptance: panels for connect time,
+rebuffers, errors by reason, artwork lookup, now-playing apply, Cast transfer, cold start and
+telemetry events render against the lab's `retro-fm` tenant; a panel with no data says so, and
+the board states the source's `expect: on-demand`. No alert rules (D5).
+
+**U10: field verification (chat).** Goal: every item above seen from a device, at each level.
+A debug build pointed at the lab's native path, a minute of play and one Cast transfer on a
+phone, and the car's cold boot from the operator. For WARN, INFO and DEBUG in turn: which logs,
+spans and metrics arrived, quoted from `telemetry-query` and Grafana (`traces-retro-fm`), and
+the series count measured against D4's table. Acceptance is the operator's reading; a signal not
+seen is recorded as *not shown*, not omitted. This is the unit that moves U6–U8 from
+*substantive* to *wired*.
+
+## After the units
+
+On close: the decided half becomes ADRs (D1's level semantics binds this repository), the
+working rules go to `AGENTS.md` (R2, R4 and R5 are the ones that pass silently), the
+`field-logs` skill carries the tag and level taxonomy, the span list and the query table, and
+the plan moves to `docs/planning/archive/`. Each unit updates the skill in its own commit, since
+a change is not done until its doc surfaces move with it.
+
+## Rejected, with the reason
+
+- **Capturing `android.util.Log` / library logs.** Rejected by the existing design: ExoPlayer
+  logs URIs and this CDN's carries a token (`field-logs`).
+- **A second API next to Timber** (a structured-event wrapper). One definition, one place: the
+  tree is the bridge, and attributes that matter go on spans and metrics, which have them
+  natively. Re-open if U3 finds a field that cannot live anywhere else.
+- **Spooling spans.** Spans are memory-only by decision (2026-12-04); U8 states the loss
+  instead of changing it.
+- **The SDK's stock exporters.** Redirect-following hides Access refusals (`field-logs`).
