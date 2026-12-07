@@ -24,8 +24,8 @@ units_after:
   U6: [U2]
   U7: [U2]
   U8: [U2]
-  U9: [U5, U6, U7, U8]
-  U10: [U9]
+  U9: [U10]
+  U10: [U5, U6, U7, U8]
 units_merged: []
 units_done: []
 ---
@@ -190,17 +190,20 @@ measurement; U4 and U10 measure it.
 
 | Metric (type) | Attributes (closed sets) | ≈ series |
 |---|---|---|
-| `retrofm_artwork_lookup_seconds` (histogram, 5 bounds) | `source` itunes/station × `result` hit/miss/error | 42 |
-| `retrofm_nowplaying_apply_seconds` (histogram, 6 bounds) | `art` itunes/station/none | 24 |
+| `retrofm_artwork_lookup_seconds` (histogram, 5 bounds) | `source` itunes/station × `result` hit/miss/error | 48 |
+| `retrofm_nowplaying_apply_seconds` (histogram, 6 bounds) | `art` itunes/station/none | 27 |
 | `retrofm_nowplaying_fallback_total` | `reason` frozen/stale/end_of_track/idle_gap/empty | 5 |
 | `retrofm_icy_frames_total` | `kind` title/empty/repeat/held/expired | 5 |
-| `retrofm_cast_transfer_seconds` (histogram, 6 bounds) | `result` playing/stalled | 16 |
-| `retrofm_cold_start_seconds` (histogram, 6 bounds) | `outcome` playing/no_children | 16 |
+| `retrofm_cast_transfer_seconds` (histogram, 6 bounds) | `result` playing/stalled | 18 |
+| `retrofm_cold_start_seconds` (histogram, 6 bounds) | `outcome` playing/no_children | 18 |
 | `retrofm_network_events_total` | `event` lost/available × `transport` wifi/cellular/other/unknown | 8 |
 | `retrofm_telemetry_events_total` | `event` refused/dropped/replayed/level_changed/unavailable | 5 |
 | `retrofm_process_start_total` | none | 1 |
 
-About 120 new, about 190 of 500 with today's. Open sub-question, **unmeasured**: whether the
+A histogram costs bounds + 3 series per attribute combination (bounds + 1 buckets with `+Inf`,
+plus `_sum` and `_count`; the same rule gives the 60 in `field-logs` for 12 bounds × 4
+combinations). About 135 new, about 205 of 500 with today's (the first draft counted bounds + 2
+and said 120 and 190; corrected 2026-12-07 on the PR review). Open sub-question, **unmeasured**: whether the
 resource attributes `service.version` and `device.model.name` multiply series on the native
 path (Mimir may carry them as `target_info` or promote them to labels). U4 reads it from the
 lab before U5 is written. If it stays open: U4 and U5 wait.
@@ -229,8 +232,10 @@ reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceS
   and `nowplaying.apply`. Attributes: `track.event_id`, `artwork.source`, `artwork.outcome`,
   `nowplaying.late` (the cover arrived after the first apply), `nowplaying.fallback_reason` when
   it ended in branding. Fed from `onIcyTrackMetadata`, `applyTrackMetadata` and the fallback
-  sites (`scheduleStaleInfoReset`, `maybeHandleIdleGap`, `armHandoverTimeout`,
-  `maybeHandleFrozenMetadata`), each of which today logs on its own line.
+  sites, each of which today logs on its own line, and each mapping to one
+  `nowplaying_fallback_total` reason: `scheduleStaleInfoReset` → `stale`, `maybeHandleIdleGap`
+  → `idle_gap`, `armHandoverTimeout` → `end_of_track`, `maybeHandleFrozenMetadata` → `frozen`,
+  an empty ICY frame with nothing to keep → `empty`.
 - *U7, Cast:* `cast.transfer` from `LOCAL -> REMOTE` to the first `isPlaying` (floor INFO) with
   `cast.receiver_model` (the model, never the friendly name, as the log line already does) and
   `cast.nudge_fired`; the watchdog's `RELOAD`/`HAND_BACK` as spans at `ALWAYS` (they are the
@@ -322,13 +327,15 @@ do (U10). Must not touch: `CastHandOverPolicy` semantics, the `CAST_*` constants
 `get_children`, and a process that never reaches playing. Must not touch: the order of work in
 `onCreate` (the car boot is time-sensitive; nothing here may add main-thread work).
 
-**U9: dashboard (home-server, todo).** Goal: F8. After U5–U8 have shipped data on the lab.
+**U9: dashboard (home-server, todo).** Goal: F8. After U10, whose device run is what puts data
+from U5–U8 on the lab; a board cannot be accepted against an empty tenant.
 Files: `clusters/base/telemetry/dashboards/` only. Acceptance: panels for connect time,
 rebuffers, errors by reason, artwork lookup, now-playing apply, Cast transfer, cold start and
 telemetry events render against the lab's `retro-fm` tenant; a panel with no data says so, and
 the board states the source's `expect: on-demand`. No alert rules (D5).
 
-**U10: field verification (chat).** Goal: every item above seen from a device, at each level.
+**U10: field verification (chat).** After U5–U8 (before U9, which needs the data this puts on
+the lab). Goal: every item above seen from a device, at each level.
 A debug build pointed at the lab's native path, a minute of play and one Cast transfer on a
 phone, and the car's cold boot from the operator. For WARN, INFO and DEBUG in turn: which logs,
 spans and metrics arrived, quoted from `telemetry-query` and Grafana (`traces-retro-fm`), and
