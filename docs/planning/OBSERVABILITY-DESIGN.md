@@ -21,9 +21,9 @@ units:
 units_after:
   U2: [U1]
   U5: [U4]
-  U6: [U2]
-  U7: [U2]
-  U8: [U2]
+  U6: [U2, U3]
+  U7: [U2, U3]
+  U8: [U2, U3]
   U9: [U10]
   U10: [U5, U6, U7, U8]
 units_merged: []
@@ -61,10 +61,15 @@ SDK's exporters, is in the `field-logs` skill and stays as it is.
   18, the rest ≤4 each. (The first draft said 88 in 11: a looser grep that also matched imports,
   comments and `Timber.Tree`; corrected on the PR review.)
   `:app` and `:automotive` have none; the UI layer is silent.
-- Tags in use: `Lifecycle`, `Network`, `Crash`, `Connect`, `MediaLibrary`, `NowPlaying`,
-  `Artwork`, `Station`, `RetroFmCast`, and `Playback` (`PLAYBACK_TAG`). Mostly string literals
-  at each site; three are held as constants and duplicated: `PLAYBACK_TAG`, and `TAG =
+- Tags on the wire: `Lifecycle`, `Network`, `Crash`, `Connect`, `MediaLibrary`, `NowPlaying`,
+  `Artwork`, `Station`, `RetroFmCast`, `Playback`, and `Telemetry`. Mostly string literals at
+  each `Timber.tag(…)`; some are constants, duplicated: `PLAYBACK_TAG = "Playback"`
+  (`StreamLoadTracer`) re-aliased as `const val TAG = PLAYBACK_TAG` in `PlayerManager`, and `TAG =
   "RetroFmCast"` declared separately in `RetroFmMediaItemConverter` and `CastReceiverProbe`.
+  `Telemetry` never goes through Timber: `Telemetry.kt` writes the overflow and replay records
+  itself with the literal `TelemetryTree.TAG, "Telemetry"`. Its `private const val TAG =
+  "Telemetry"`, and `LogSpool`'s `"TelemetrySpool"`, are `android.util.Log` (logcat) tags, not on
+  the wire (corrected 2026-12-07 on the PR review: the first list left `Telemetry` out).
 - Levels are a convention nobody wrote down: DEBUG for most state, INFO for lifecycle and
   `isPlaying`, WARN for failures. **At the steady-state level (WARN) the edge receives almost
   nothing**: `app process start`, `isPlaying=…`, `cast transfer`, `onConnect` and every
@@ -116,6 +121,15 @@ nobody has raised the level). Own queue, 500 spans, memory only.
   escalations as error reasons (`cast_stall_reload`, `cast_stall_hand_back`), but nothing says
   how long a transfer takes to become audible, the number the
   1.0.70/71 work was measured by hand with (AGENTS.md: 3.2 s and 2.6 s, n=2).
+  **A transfer probably already lands in the existing metrics, under another name.**
+  `PlayerManager.feedMeter` hands `PlaybackMeter` the state of whichever player is active on
+  every change, and `audible` is not reset by a transfer, so a receiver that LOADs while
+  playback is wanted reads as a stall (`BUFFERING` → `retrofm_rebuffer_total{route=remote}` and
+  a `stream.rebuffer` span) or as a death (`IDLE` → a `cause=reconnect, route=remote` connect).
+  That is read from the code on 2026-12-07, **not measured**; which of the two happens is a
+  Tempo query away (`{ name = "stream.rebuffer" && span.stream.route = "remote" }` beside the
+  `cast transfer` log lines). If it holds, the existing `route=remote` series mix transfers with
+  real receiver stalls today, and U7 must say so rather than change what they count (R4).
 - **F5: cold start has no signal.** The 2026-08-13 stale-binding case ("root answered,
   `onGetChildren` never called", AGENTS.md) was found by reading a log for a missing line. A
   milestone record per start makes the absence a thing the data states.
@@ -237,7 +251,11 @@ a non-recording span, and a child started under it attaches to the nearest recor
 so an episode with its INFO children cut still reads as one trace. Before the first
 `/v1/config` answer spans are created and judged when sent, exactly as log records are, so a car
 boot offline loses nothing the level would have allowed. `spanQueue.drain` takes the same
-`admit` predicate `logQueue` already takes. `TelemetryTest` gets the counterpart of its existing
+`admit` predicate `logQueue` already takes. Two consequences U2 settles in writing: judged at
+send, the floor must be readable from the `SpanData` (an attribute, either sent or stripped
+when marshalled; U2 says which and why); and a child's floor is never above its parent's (no
+`ALWAYS` child under an INFO parent), because a send-time drop cannot re-parent and would leave
+the child pointing at a span that never arrived. `TelemetryTest` gets the counterpart of its existing
 "episode at level WARN" case for each floor.
 
 **The recorders (U6, U7, U8).** One pure class each, fed by the service and `PlayerManager`,
@@ -255,7 +273,12 @@ reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceS
 - *U7, Cast:* `cast.transfer` from `LOCAL -> REMOTE` to the first `isPlaying`, written whole at its end like U8's (INFO when it played, `ALWAYS` when
   it stalled, `result=stalled`), with
   `cast.receiver_model` (the model, never the friendly name, as the log line already does) and
-  `cast.nudge_fired`; the watchdog's `RELOAD`/`HAND_BACK` as spans at `ALWAYS` (they are the
+  `cast.nudge_fired`. **`stalled` is not "the nudge fired"**: since 1.0.71 the nudge fires on
+  nearly every autoplay transfer (2 of 2 on 2026-10-05, AGENTS.md) and audio follows within a
+  second, so that reading would make almost every transfer `ALWAYS`. A transfer ends `playing`
+  at the first `isPlaying`, and `stalled` when the watchdog's first escalation
+  (`CAST_STALL_RECOVER_MS`) or the end of the Cast session comes first; the span then ends
+  there, so no transfer is left open. The metric's `result` uses the same two values. The watchdog's `RELOAD`/`HAND_BACK` as spans at `ALWAYS` (they are the
   failure the stall metric already counts). Coming back (REMOTE → LOCAL) is a span too, with
   the policy's decision (`silenced` true/false).
 - *U8, cold start:* `app.cold_start` from `RetroFmApplication.onCreate` to the first
@@ -270,7 +293,13 @@ reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceS
   the car, where every healthy cold start reaches `playWhenReady=true` by itself (AGENTS.md), so
   there a start that does not play within the cap is judged; `play_requested` cannot be the test
   there, because the stale binding is exactly the case where it never comes. Elsewhere a start
-  is judged only once `play_requested` has been seen. A start not judged emits no span and no
+  is judged only once `play_requested` has been seen. **The car half is an assumption, not a
+  measurement:** AGENTS.md describes the cold starts that were looked at, where this app was the
+  active source; whether the head unit also starts the process when another source is active
+  (the launcher asking for the root to draw its source list) is unknown. If it does, every such
+  start would end `no_children` at the always-sent floor. U10 settles it with a cold boot while
+  another source plays; until then a car `no_children` is read with that caveat.
+  A start not judged emits no span and no
   metric: silence on a phone nobody pressed play on is normal, not a finding. The surface is
   read from `FEATURE_AUTOMOTIVE`, which `PlayerManager` already reads.
   **The floor is chosen when the start ends, not when it begins** (found by the PR review
@@ -319,11 +348,16 @@ send; a span written whole at its end (the `stream.connect` shape) takes the flo
 decides, tested for one outcome at INFO and one at `ALWAYS` under WARN. Must not touch: the metric path, the log path's gating.
 
 **U3: logging audit and conventions.** Goal: the audit section. Files: every file with a
-`Timber` site, the `field-logs` skill, a new `LogTags` in `telemetry/`. Acceptance: a table in
-the commit body of every re-levelled line (old → new, why); no tag string
-defined anywhere but `LogTags` (`grep -rnE 'Timber\.tag\("|const val TAG = "' core app` finds
-only `LogTags`, so the constants above are covered too, which the first form of this check
-would not have been); both silent catches log the type (and `fetch()` the non-2xx status), and a test pins
+`Timber` site, `telemetry/Telemetry.kt` (its two records' tag), the `field-logs` skill, a new
+`LogTags` in `telemetry/`. Acceptance: a table in the commit body of every re-levelled line
+(old → new, why); every wire tag comes from `LogTags`, checked by two greps that must both print
+nothing: `grep -rnE 'Timber\.tag\(' core/src/main app/src/main | grep -v 'Timber\.tag(LogTags\.'`
+(a literal, `TAG` or `PLAYBACK_TAG` argument all show) and `grep -rn 'TelemetryTree\.TAG, "'
+core/src/main` (the `Telemetry` records); `PLAYBACK_TAG` and the per-class wire `TAG` constants
+are gone, the logcat-only `TAG`s stay. (The earlier form of this check grepped for `TAG = "`
+definitions, which missed `PLAYBACK_TAG` and its alias, found on the PR review 2026-12-07.)
+New log lines in U6–U8 use `LogTags`, which is why they wait for U3. Both silent catches log
+the type (and `fetch()` the non-2xx status), and a test pins
 the `StationNowPlaying` one; the taxonomy is in the skill. Must not touch: message texts other
 than the two catches (queries saved in the `field-logs` skill match on them, R4).
 
@@ -340,7 +374,12 @@ The commit carries `Plan: android-retro-fm/docs/planning/OBSERVABILITY-DESIGN.md
 **U5: the new metrics.** Goal: D4's table. After U4. Files: `telemetry/PlaybackMeter.kt` (and
 a sibling for the now-playing and cold-start judgements), `Telemetry.kt`, the feeding sites,
 tests. Acceptance: each metric has a test that records it through the pure class and one that
-the name and attribute keys match the home-server declaration (a constant both read, R4); a
+the names and attribute keys are the ones in a single constant list in `PlaybackMeter`'s file
+(R4). That list is a hand-written copy of what home-server's `retro-fm.yaml` and
+`alloy-ingest.yaml` admit, and no test here can read home-server, so drift is detected only in
+the store: U4's canary and U10's read of each name. It is the seam the three existing metrics
+already have, and it is kept for the same reason (the app cannot fetch the allowlist at build
+time without a dependency on home-server; home-server:ADR-044 asks that this be said). A
 `TelemetryTest` case flushes twice (the LEGACY self-metric lesson in `field-logs`). **The
 metric queue is sized from the number of metrics:** `Telemetry.metricQueue` holds 180 items,
 commented "3 metrics × an hour of one-minute exports", and each export adds one item per
@@ -359,8 +398,13 @@ a device is **not** covered by the suite and is U10's. Must not touch: the scori
 
 **U7: Cast spans.** Goal: F4. After U2. Files: `playback/PlayerManager.kt`,
 `CastStallWatchdog.kt`, `CastLiveEdgeNudge.kt`, a new pure `CastTransferRecorder`, tests.
-Acceptance as U6; the Cast path is exercised on a phone with a receiver, which the suite cannot
-do (U10). Must not touch: `CastHandOverPolicy` semantics, the `CAST_*` constants.
+Acceptance as U6, with a test for each end (`playing`, the watchdog's escalation, the session
+ending) and one for a transfer where the nudge fired and audio followed (`playing`, INFO); the
+Cast path is exercised on a phone with a receiver, which the suite cannot do (U10). Before
+the change, the unit reads what a transfer records today (F4's query) and writes the answer
+into F4 and the `field-logs` skill. Must not touch: `CastHandOverPolicy` semantics, the
+`CAST_*` constants, `PlaybackMeter`'s judgements (if transfers are counted as stalls, that is
+recorded, and changing it is a decision for the operator, R4).
 
 **U8: cold-start trace.** Goal: F5. After U2. Files: `RetroFmApplication.kt`,
 `RetroFmPlaybackService.kt` (the library callbacks), `PlayerManager.kt`, a new pure
@@ -379,7 +423,9 @@ the board states the source's `expect: on-demand`. No alert rules (D5).
 **U10: field verification (chat).** After U5–U8 (before U9, which needs the data this puts on
 the lab). Goal: every item above seen from a device, at each level.
 A debug build pointed at the lab's native path, a minute of play and one Cast transfer on a
-phone, and the car's cold boot from the operator. For WARN, INFO and DEBUG in turn: which logs,
+phone, and two car cold boots from the operator: one with Retro FM as the active source, and
+one with another source active (U8's open assumption; a `no_children` there means the car
+half of U8's judging has to change before the metric is trusted). For WARN, INFO and DEBUG in turn: which logs,
 spans and metrics arrived, quoted from `telemetry-query` and Grafana (`traces-retro-fm`), and
 the series count measured against D4's table. Acceptance is the operator's reading; a signal not
 seen is recorded as *not shown*, not omitted. This is the unit that moves U6–U8 from
