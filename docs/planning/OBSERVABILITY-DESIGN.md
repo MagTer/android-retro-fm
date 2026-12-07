@@ -151,7 +151,7 @@ Logs are already gated on the device. The question is the other two signals.
   switched off. Spans each declare a severity floor, and the existing `SeverityGate` decides
   with the same rule as logs (below the level → never created; before the first answer from the
   edge → created and judged at send time, like a log record). The existing `stream.*` family and
-  the Cast escalations keep an **always** floor, because that is the reason they exist
+  the Cast escalations (new spans, U7) take an **always** floor, because that is the reason they exist
   (operator, 2026-12-04). New spans take INFO or DEBUG, so a WARN steady state sends only the
   failure-shaped ones and raising to DEBUG sends the full pipeline. Cost: one more concept
   (`SpanFloor`) and an orphan rule (a child gated out of an episode does not break the episode).
@@ -195,15 +195,16 @@ measurement; U4 and U10 measure it.
 | `retrofm_nowplaying_fallback_total` | `reason` frozen/stale/end_of_track/idle_gap/empty | 5 |
 | `retrofm_icy_frames_total` | `kind` title/empty/repeat/held/expired | 5 |
 | `retrofm_cast_transfer_seconds` (histogram, 6 bounds) | `result` playing/stalled | 18 |
-| `retrofm_cold_start_seconds` (histogram, 6 bounds) | `outcome` playing/no_children | 18 |
+| `retrofm_cold_start_seconds` (histogram, 6 bounds) | `outcome` playing/no_children/timeout | 27 |
 | `retrofm_network_events_total` | `event` lost/available × `transport` wifi/cellular/other/unknown | 8 |
 | `retrofm_telemetry_events_total` | `event` refused/dropped/replayed/level_changed/unavailable | 5 |
 | `retrofm_process_start_total` | none | 1 |
 
 A histogram costs bounds + 3 series per attribute combination (bounds + 1 buckets with `+Inf`,
 plus `_sum` and `_count`; the same rule gives the 60 in `field-logs` for 12 bounds × 4
-combinations). About 135 new, about 205 of 500 with today's (the first draft counted bounds + 2
-and said 120 and 190; corrected 2026-12-07 on the PR review). Open sub-question, **unmeasured**: whether the
+combinations). About 144 new, about 214 of 500 with today's. Corrected twice on 2026-12-07 on
+the PR review: the first draft counted bounds + 2 and said 120 and 190; the second still gave
+the cold-start metric two outcomes where U8 has three (135 and 205). Open sub-question, **unmeasured**: whether the
 resource attributes `service.version` and `device.model.name` multiply series on the native
 path (Mimir may carry them as `target_info` or promote them to labels). U4 reads it from the
 lab before U5 is written. If it stays open: U4 and U5 wait.
@@ -245,7 +246,7 @@ reporting into a `…TraceSink` interface with a `NONE`, the shape `StreamTraceS
   `isPlaying`, with milestone events `service_created`, `library_root`, `get_children`,
   `play_requested`, `playing` (floor INFO). The span ending without `get_children` is the
   stale-binding signature written as data, not as an absence in a log. A start that never
-  reaches playing within a cap ends as `no_children`/`timeout` at floor `ALWAYS`. A process
+  reaches playing within a cap ends as `no_children` (the library never asked for children) or `timeout` (it did, and audio never came) at floor `ALWAYS`. A process
   killed before the end loses the span (memory-only queue, as today); the plan says so rather
   than spooling spans.
 
