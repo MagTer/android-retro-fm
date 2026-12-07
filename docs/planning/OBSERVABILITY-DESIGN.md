@@ -116,10 +116,16 @@ nobody has raised the level). Own queue, 500 spans, memory only.
 - **F5: cold start has no signal.** The 2026-08-13 stale-binding case ("root answered,
   `onGetChildren` never called", AGENTS.md) was found by reading a log for a missing line. A
   milestone record per start makes the absence a thing the data states.
-- **F6: the telemetry client's own state is logcat-only**, on purpose (a log line about the
-  log pipeline would loop), and the WARN `telemetry buffer overflow` is the single exception. A
-  refused edge, a level change, a replayed spool leave no mark in the store.
-- **F7: two swallowed causes** (the silent catches above).
+- **F6: the telemetry client's own state mostly never reaches the store.** The edge's answers
+  (`edge refused`, `edge unavailable`, a level change) are logcat-only, on purpose (a log line
+  about the log pipeline would loop). Two lines are written into the log queue
+  (`Telemetry.drainAll` and `replaySpool`): `telemetry buffer overflow` at WARN and `spool:
+  replayed N records` at **INFO**, so the second is judged by the level like any record and does
+  not ship at the steady WARN (the first draft of this finding said a replay left no mark at
+  all, and that the overflow was the only line; corrected 2026-12-07 on the PR review).
+  Refusals, level changes and, at WARN, replays are therefore invisible in the store.
+- **F7: two swallowed causes** (the silent catches above). `StationNowPlaying.fetch()` also
+  turns a non-2xx status into null and discards the status; U3 logs that too.
 - **F8: no dashboard, no query set.** The `field-logs` skill has queries; Grafana has no
   Retro FM board.
 
@@ -127,10 +133,12 @@ nobody has raised the level). Own queue, 500 spans, memory only.
 
 - **R1: every signal is either gated by the level or exempt for a stated reason.** No third
   case. The exemptions are in D1.
-- **R2: never a URL, a token, a cookie or a person.** Hosts only. **Track title and artist stay
-  in DEBUG log lines, where they are today, and never become a span attribute or a metric
-  label** (high cardinality and no diagnostic need: `eventId` identifies a track within a
-  session).
+- **R2: never a URL, a token, a cookie or a person.** Hosts only. **Track title and artist
+  never become a span attribute or a metric label** (high cardinality and no diagnostic need:
+  `eventId` identifies a track within a session). In logs they are today in DEBUG lines
+  (`apply`, `icy boundary`, the artwork lookup) **and inside the Cast `LOAD payload` line, which
+  is INFO** (`RetroFmMediaItemConverter`, whole `MediaQueueItem` JSON with its metadata); U3
+  decides whether that line stays whole, and no new line adds a title above DEBUG.
 - **R3: every attribute value comes from a closed set**, named in the unit that adds it, with
   the series arithmetic for metrics.
 - **R4: existing names, attribute keys and tags are append-only.** They are a shipped contract:
@@ -300,7 +308,7 @@ decides, tested for one outcome at INFO and one at `ALWAYS` under WARN. Must not
 **U3: logging audit and conventions.** Goal: the audit section. Files: every file with a
 `Timber` site, the `field-logs` skill, a new `LogTags` in `telemetry/`. Acceptance: a table in
 the commit body of every re-levelled line (old → new, why); no string-literal tag left
-(`grep -rn 'Timber.tag("' core app` empty); both silent catches log the type, and a test pins
+(`grep -rn 'Timber.tag("' core app` empty); both silent catches log the type (and `fetch()` the non-2xx status), and a test pins
 the `StationNowPlaying` one; the taxonomy is in the skill. Must not touch: message texts other
 than the two catches (queries saved in the `field-logs` skill match on them, R4).
 
