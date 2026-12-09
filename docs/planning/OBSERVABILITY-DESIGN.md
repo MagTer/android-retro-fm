@@ -6,7 +6,7 @@ touches: [android-retro-fm, home-server]
 signed: 2026-12-07
 open_decisions: []
 constraints:
-  android-retro-fm: []
+  android-retro-fm: [agent-config:ADR-028]
   home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, ADR-045, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015]
 units:
   U1: [android-retro-fm, todo]
@@ -36,6 +36,8 @@ units_done: []
 Written 2026-12-07 at the operator's request, while home-server's `GRAFANA-STACK` is being
 finished and this app has just gained span export (`stream.*`, 2026-12-04/05). Nothing here
 is built. Signed by the operator on 2026-12-07 with every decision as recommended (D1–D5 below); a conductor executes the units.
+
+*Re-read late on 2026-12-08, the evening the ADR was accepted and while it was still on its branch (it reached agent-config's main on 2026-12-09, and this note was committed then), against agent-config:ADR-028 (a Dependabot update merges by itself only through a job in the repository's own CI, no job merges an action pin, and action pins are proposed grouped; accepted 2026-12-08 at the sign-off of agent-config:DEPENDENCY-UPDATES, with android-retro-fm in its scope): no conflict. Read by searching this plan for Dependabot, auto-merge, `dependabot.yml` and `.github/workflows`: none of them occurs outside this note, and no unit here builds a merging job or changes Dependabot's configuration. Named in `constraints` because `plan-map check` requires it.*
 
 **How this was made.** Every claim in "What exists today" was read from the code at
 `origin/main` 07f7fb8 (the counts are from `grep` that day; they are moving values, re-run the
