@@ -258,6 +258,31 @@ class TelemetryTest {
     }
 
     @Test
+    fun `a record logged while a stream episode is open carries the episode's ids, and one logged outside carries none`() = runBlocking {
+        level = "DEBUG"
+        val t = start()
+        t.tree.i("before any episode")
+        t.streamTraces.loadStarted(7, "stream.rcs.revma.com", 0)
+        t.tree.w("inside the episode")
+        // A canceled last load ends the episode.
+        t.streamTraces.loadEnded(7, LoadEnd("canceled", null, null, 0, 10))
+        t.tree.i("after the episode")
+        t.flush()
+
+        val episode = synchronized(traceBodies) {
+            traceBodies.flatMap { r -> r.resourceSpansList.flatMap { rs -> rs.scopeSpansList.flatMap { it.spansList } } }
+        }.single { it.name == "stream.episode" }
+        val sent = sentRecords().associateBy { it.body.stringValue }
+        val inside = sent.getValue("inside the episode")
+        assertEquals(episode.traceId, inside.traceId)
+        assertEquals(episode.spanId, inside.spanId)
+        for (body in listOf("before any episode", "after the episode")) {
+            assertTrue("$body carries no trace id", sent.getValue(body).traceId.isEmpty)
+            assertTrue("$body carries no span id", sent.getValue(body).spanId.isEmpty)
+        }
+    }
+
+    @Test
     fun `the three declared metric names, and only those, reach the edge`() = runBlocking {
         val t = start()
         t.playbackSink.connect(1.7, PlaybackMeter.CAUSE_START, PlaybackMeter.ROUTE_LOCAL)
