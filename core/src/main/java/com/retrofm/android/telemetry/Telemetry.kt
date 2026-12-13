@@ -203,11 +203,12 @@ class Telemetry private constructor(
         .build()
 
     /** The stream's connection traces; [StreamTraceSink] says what and why. */
-    val streamTraces: StreamTraceSink = OtelStreamTraces(tracerProvider.get(INSTRUMENTATION_SCOPE))
+    private val otelStreamTraces = OtelStreamTraces(tracerProvider.get(INSTRUMENTATION_SCOPE))
+    val streamTraces: StreamTraceSink = otelStreamTraces
 
     private val logger = loggerProvider.get(INSTRUMENTATION_SCOPE)
 
-    val tree = TelemetryTree(logger, gate, sessionId)
+    val tree = TelemetryTree(logger, gate, sessionId, otelStreamTraces::logContext)
 
     val playbackSink: PlaybackMetricSink = meterProvider.get(INSTRUMENTATION_SCOPE).let { meter ->
         OtelPlaybackSink(
