@@ -252,6 +252,25 @@ class OtelStreamTraces(
         endEpisode("player_error", error = true)
     }
 
+    /**
+     * The open episode as the context for a log record, or null when none is open, so a line
+     * logged during an episode carries its trace and span id and Grafana can go from the trace
+     * to its logs (home-server GRAFANA-STACK U13).
+     *
+     * Why the episode and not "the current span": no span here is ever made current. Each is
+     * started and ended from a separate Media3 callback, so nothing scopes a Context around the
+     * code that logs, and the SDK's default, `Context.current()`, is always the root (measured
+     * 2026-12-13: every record's trace id was empty, `TelemetryTest`). The episode is the one
+     * span that is unambiguous while it is open; several loads can be open at once.
+     *
+     * So a line is attributed by the episode's lifetime, which this class decides: an episode
+     * whose last load completes or errors with no player error and no new load stays open, and
+     * every line logged until it ends carries its ids, unrelated ones included (found by the
+     * push review of 2026-12-13, not measured on a device). A line logged just before
+     * [playerError] opens an episode, as PlayerManager logs a remote error, carries none.
+     */
+    fun logContext(): Context? = synchronized(lock) { episode?.let { Context.root().with(it) } }
+
     override fun connected(durationMs: Long, cause: String, route: String) = synchronized(lock) {
         span("stream.connect", durationMs)
             .setAttribute(CONNECT_CAUSE, cause)

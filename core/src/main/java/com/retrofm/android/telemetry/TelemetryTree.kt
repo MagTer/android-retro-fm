@@ -5,6 +5,7 @@ import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.logs.Logger
 import io.opentelemetry.api.logs.Severity
+import io.opentelemetry.context.Context
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import timber.log.Timber
@@ -31,11 +32,16 @@ import timber.log.Timber
  *
  * Both are record attributes, never resource attributes: the edge counts metric *series*, and
  * a per-process resource attribute would mint a new set of series every start.
+ *
+ * A record logged while a stream episode is open carries that episode's trace and span id in
+ * OTLP's own LogRecord fields, taken from [spanContext] ([OtelStreamTraces.logContext] says why
+ * the episode); outside one it carries none.
  */
 class TelemetryTree(
     private val logger: Logger,
     private val gate: SeverityGate,
     private val sessionId: String,
+    private val spanContext: () -> Context? = { null },
 ) : Timber.Tree() {
 
     private val seq = AtomicLong(0L)
@@ -64,6 +70,7 @@ class TelemetryTree(
             .setSeverityText(severity.name)
             .setBody(body)
             .setAllAttributes(attributes)
+            .apply { spanContext()?.let { setContext(it) } }
             .emit()
     }
 
