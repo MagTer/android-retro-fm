@@ -51,7 +51,8 @@ plan at the operator's request, with a subagent's first pass checked by the sess
   this note, which itself uses several of the words; without regard to case: "GitHub Actions",
   `ACTIONS_RUNNER`, "runner", "self-hosted", Longhorn, volume, storage, Proxmox, "replicat",
   backup, PVC and Codeg give no line, "workflow" gives one, the note above, and "telemetry"
-  gives 35, so the search finds things. No unit changes a workflow, adds a volume, or
+  gives 35 lines (`git show 1a7714d:docs/planning/OBSERVABILITY-DESIGN.md | grep -ci telemetry`),
+  so the search finds things. No unit changes a workflow, adds a volume, or
   configures Codeg, its version or the findings about it. Of these four the rule lines were
   read, not the whole records.
 - **home-server:ADR-049 conflicts with U4, U9, U10 and D4's measurement, and
@@ -86,7 +87,7 @@ acceptance checks and belongs with whoever takes the plan up, after
 home-server:GRAFANA-STACK's production step (the order the operator set on 2026-12-17 puts
 this plan after it): that step decides what production's `retro-fm` tenant and its native
 path are. Until they are redrawn and home-server:ADR-049 is named, the plan is not ready as a
-whole; U1 to U3 and U6 to U8 are not written against the lab.
+whole; U1 to U3 and U5 to U8 are not written against the lab, and of those U5 waits on U4.
 
 **How this was made.** Every claim in "What exists today" was read from the code at
 `origin/main` 07f7fb8 (the counts are from `grep` that day; they are moving values, re-run the
