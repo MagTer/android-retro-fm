@@ -7,7 +7,7 @@ signed: 2026-12-07
 open_decisions: []
 constraints:
   android-retro-fm: [agent-config:ADR-028]
-  home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, ADR-045, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015]
+  home-server: [ADR-003, ADR-007, ADR-008, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, ADR-045, ADR-046, ADR-047, ADR-048, ADR-050, agent-config:ADR-011, agent-config:ADR-014, agent-config:ADR-015]
 units:
   U1: [android-retro-fm, todo]
   U2: [android-retro-fm, todo]
@@ -38,6 +38,56 @@ finished and this app has just gained span export (`stream.*`, 2026-12-04/05). N
 is built. Signed by the operator on 2026-12-07 with every decision as recommended (D1–D5 below); a conductor executes the units.
 
 *Re-read late on 2026-12-08, the evening the ADR was accepted and while it was still on its branch (it reached agent-config's main on 2026-12-09, and this note was committed then), against agent-config:ADR-028 (a Dependabot update merges by itself only through a job in the repository's own CI, no job merges an action pin, and action pins are proposed grouped; accepted 2026-12-08 at the sign-off of agent-config:DEPENDENCY-UPDATES, with android-retro-fm in its scope): no conflict. Read by searching this plan for Dependabot, auto-merge, `dependabot.yml` and `.github/workflows`: none of them occurs outside this note, and no unit here builds a merging job or changes Dependabot's configuration. Named in `constraints` because `plan-map check` requires it.*
+
+**Read 2026-12-17 against home-server:ADR-046 to home-server:ADR-050: one conflict. Four of
+the five are named in `constraints`; home-server:ADR-049 is not, so `plan-map check` still
+refuses this plan, for that one reason.** Read by a planning session going through every open
+plan at the operator's request, with a subagent's first pass checked by the session.
+
+- home-server:ADR-046 (which jobs may take the home platform's runner), home-server:ADR-047
+  (production's volumes on Longhorn), home-server:ADR-048 (Longhorn engines moved by hand) and
+  home-server:ADR-050 (what is configured in Codeg on the dev seat, how its version moves and
+  how loud its findings are): no conflict. Searched in this file as it stood at 1a7714d, before
+  this note, which itself uses several of the words; without regard to case: "GitHub Actions",
+  `ACTIONS_RUNNER`, "runner", "self-hosted", Longhorn, volume, storage, Proxmox, "replicat",
+  backup, PVC and Codeg give no line, "workflow" gives one, the note above, and "telemetry"
+  gives 35 lines (`git show 1a7714d:docs/planning/OBSERVABILITY-DESIGN.md | grep -ci telemetry`),
+  so the search finds things. No unit changes a workflow, adds a volume, or
+  configures Codeg, its version or the findings about it. Of these four the rule lines were
+  read, not the whole records.
+- **home-server:ADR-049 conflicts with U4, U9, U10 and D4's measurement, and
+  home-server:ADR-019, which this plan names, no longer says what U4 cites it for.** U4 says
+  "lab first (home-server:ADR-019)". That was the rule when this plan was signed on 2026-12-07.
+  The operator amended home-server:ADR-019 on 2026-12-14, and its rule now reads: "a new
+  release line (1.13 to 1.14, say) of Talos, Kubernetes, Cilium, Flux or Longhorn is rehearsed
+  in the lab first, started for it, and reaches production by a later commit from one
+  definition, while every other platform change goes straight to production". U4 declares
+  metric names in `clusters/base/telemetry` and `alloy-ingest.yaml`: a configuration change,
+  not a release line of those five, so by the amended rule it goes straight to production.
+  home-server:ADR-049 (accepted 2026-12-17; the lab declared off since 2026-12-16, with no
+  route in Cloudflare while off) adds: "a step another plan had left to the lab is done in
+  production instead, unless it is a rehearsal home-server:ADR-019 sends there". What
+  home-server:ADR-019 sends to the lab is a new release line of those five components, an
+  app's first deployment and a rehearsal of the Beeper bridges; a major version "may be run in
+  the lab when production lacks room for it, as a choice and not a rule". Four things here are
+  written against the lab and are none of those: U4 is accepted by a canary on the lab; D4's
+  open measurement says "U4 reads it from the lab before U5 is written" and U4's acceptance
+  answers it "from the lab"; U10 points a debug build at the lab's native path; U9 renders
+  against the lab's `retro-fm` tenant. They are metric declarations, a series count, a device
+  run and a dashboard. So all of them move to production, and U4's "Must not touch:
+  production's ingest route or tokens" has to be read again with it, since its canary would
+  then go through production's route.
+
+home-server:ADR-019 stays in `constraints`: the plan is bound by it, and obeys it once U4 is
+redrawn. As U4 is written today it does not, and a name in `constraints` does not show that;
+this note is the record of it.
+
+**Not redrawn here.** Moving U4, U9, U10 and D4's measurement is a change to a signed plan's
+acceptance checks and belongs with whoever takes the plan up, after
+home-server:GRAFANA-STACK's production step (the order the operator set on 2026-12-17 puts
+this plan after it): that step decides what production's `retro-fm` tenant and its native
+path are. Until they are redrawn and home-server:ADR-049 is named, the plan is not ready as a
+whole; U1 to U3 and U5 to U8 are not written against the lab, and of those U5 waits on U4.
 
 **How this was made.** Every claim in "What exists today" was read from the code at
 `origin/main` 07f7fb8 (the counts are from `grep` that day; they are moving values, re-run the
