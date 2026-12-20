@@ -20,8 +20,8 @@ android {
         // TELEMETRY_NATIVE_CF_*: this source's own Access token (`telemetry-retro-fm`) on the
         // native ingest path (home-server GRAFANA-STACK U3). Both set → logs, metrics and spans
         // go to /retro-fm/v1/{logs,metrics} and /v1/traces with it; the level is still read from
-        // the edge with the four above. Absent (as in every release build until
-        // home-server GRAFANA-STACK U7) → nothing changes. Only the lab has the paths before U6.
+        // the edge with the four above. The release workflow passes them from its
+        // TELEMETRY_NATIVE_CF_* secrets since 2026-12-20. Absent either half → nothing changes.
         listOf(
             "TELEMETRY_URL" to "RETROFM_TELEMETRY_URL",
             "TELEMETRY_KEY" to "RETROFM_TELEMETRY_KEY",

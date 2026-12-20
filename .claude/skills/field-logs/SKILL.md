@@ -33,18 +33,22 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   `gh secret list` shows when each was last set; it cannot show which edge they name. **A blank URL or key builds an app with telemetry off** — no
   exporter, no thread, no file, no request (`TelemetryTest` pins it). The edge stamps
   `service.name` from the key; what the app sends there is ignored.
-- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; lab only until
-  home-server GRAFANA-STACK U6/U7).** A build that also carries `RETROFM_TELEMETRY_NATIVE_CF_ID`
-  and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access service token `telemetry-retro-fm`, this
-  source's own, made by home-server's `terraform/lab`; its record is home-server
-  `secrets/telemetry-retro-fm-lab.enc.yaml`) posts logs to `/retro-fm/v1/logs`, metrics to
-  `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no source key.
-  Behind Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever
-  the client sends; `service.name` is then not overwritten by anyone. The level is still read
-  from the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key
-  stay required. Absent either half, the build behaves exactly as before U3, and **no CI secret
-  carries it**: every release build is on the edge paths until U7 adds `TELEMETRY_NATIVE_CF_*`
-  to the release workflow with production's token. The paths are home-server's declaration
+- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; production since
+  home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria stores).** A build that also
+  carries `RETROFM_TELEMETRY_NATIVE_CF_ID` and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access
+  service token `telemetry-retro-fm`, this source's own) posts logs to `/retro-fm/v1/logs`,
+  metrics to `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no
+  source key. The lab token was made by home-server's `terraform/lab` (record
+  `secrets/telemetry-retro-fm-lab.enc.yaml`); the release workflow passes
+  `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's token (record
+  `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release built from a commit
+  carrying that workflow change, with both secrets set, posts on the native paths. Behind
+  Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever the
+  client sends; `service.name` is then not overwritten by anyone. The level is still read from
+  the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key stay
+  required. Absent either half, the build behaves exactly as before U3 — after U6 the edge
+  ingest has no store and answers 503, so an edge-path build keeps retrying and spools logs on
+  disk. The paths are home-server's declaration
   (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they are a contract like the
   metric names. Logcat says which one a build uses, once at start: `ingest: native paths (…)` or
   `ingest: edge paths (…)`.
@@ -222,10 +226,10 @@ of that; a span holds all of it.
   overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
 - **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
   redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** On
-  production (until home-server GRAFANA-STACK U6) it admits the shared token and an HTTPRoute
-  sets the tenant `retro-fm`; on the lab since home-server GRAFANA-STACK U2 it admits only
-  `telemetry-retro-fm` and an Alloy receiver sets the tenant, so **a lab build without the
-  native token has its spans refused (302)** and only a build with it sends spans there. Read them in Grafana → Explore, datasource
+  production since home-server GRAFANA-STACK U6 (2026-12-19), as on the lab since
+  home-server GRAFANA-STACK U2, it admits only `telemetry-retro-fm` and an Alloy receiver sets
+  the tenant, so **a build without the native token has its spans refused (302)** and only a
+  build with it sends spans there. Read them in Grafana → Explore, datasource
   **`traces-retro-fm`**, on `https://logs.falle.se` (production) and `https://logs-lab.falle.se`
   (lab). TraceQL, for example:
   `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,
@@ -237,7 +241,8 @@ of that; a span holds all of it.
   302, a spoofed tenant landing under `retro-fm`). Interim: Tempo's
   storage is an emptyDir, so a restart of its pod loses the traces. If a span batch is refused,
   logs and metrics are unaffected (separate queue and backoff) and the refusal shows in logcat
-  only. Re-read the home-server tree rather than trusting this line:
+  only. Production moved to the native paths at U6 (2026-12-19); see the native ingest path
+  above. Re-read the home-server tree rather than trusting this line:
   `git -C ~/dev/home-server grep -l telemetry-tempo origin/main -- clusters/`.
 - **Not yet seen in Grafana** from a device build (the U10 acceptance). That needs a build
   pointed at `ingest-lab.falle.se` and one stream played.

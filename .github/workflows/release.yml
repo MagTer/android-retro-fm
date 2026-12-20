@@ -45,12 +45,16 @@ jobs:
           STORE_PW: ${{ secrets.RETROFM_UPLOAD_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
           KEY_PW: ${{ secrets.RETROFM_UPLOAD_KEY_PASSWORD }}
-          # Telemetry edge (core/build.gradle.kts). Unset secrets expand to blank, and a blank
-          # URL or key builds an app with telemetry OFF — it sends nothing, rather than failing.
+          # Telemetry edge and native ingest (core/build.gradle.kts). Unset secrets expand to
+          # blank, and a blank URL or key builds an app with telemetry OFF — it sends nothing,
+          # rather than failing. The native pair is sent only when both halves are set; absent
+          # either, the build posts to the edge paths as before.
           TELEMETRY_URL: ${{ secrets.TELEMETRY_URL }}
           TELEMETRY_KEY: ${{ secrets.TELEMETRY_KEY }}
           TELEMETRY_CF_ID: ${{ secrets.TELEMETRY_CF_ID }}
           TELEMETRY_CF_SECRET: ${{ secrets.TELEMETRY_CF_SECRET }}
+          TELEMETRY_NATIVE_CF_ID: ${{ secrets.TELEMETRY_NATIVE_CF_ID }}
+          TELEMETRY_NATIVE_CF_SECRET: ${{ secrets.TELEMETRY_NATIVE_CF_SECRET }}
         run: |
           chmod +x ./gradlew
           ./gradlew :app:bundleRelease :automotive:bundleRelease \
@@ -62,6 +66,8 @@ jobs:
             -PRETROFM_TELEMETRY_KEY="$TELEMETRY_KEY" \
             -PRETROFM_TELEMETRY_CF_ID="$TELEMETRY_CF_ID" \
             -PRETROFM_TELEMETRY_CF_SECRET="$TELEMETRY_CF_SECRET" \
+            -PRETROFM_TELEMETRY_NATIVE_CF_ID="$TELEMETRY_NATIVE_CF_ID" \
+            -PRETROFM_TELEMETRY_NATIVE_CF_SECRET="$TELEMETRY_NATIVE_CF_SECRET" \
             -PRETROFM_PHONE_VERSION_CODE="$((100 + GITHUB_RUN_NUMBER))" \
             -PRETROFM_AUTO_VERSION_CODE="$((1100 + GITHUB_RUN_NUMBER))"
 
