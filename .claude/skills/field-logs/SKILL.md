@@ -1,12 +1,13 @@
 ---
 name: field-logs
-description: How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry edge, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.
+description: How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry ingest, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.
 ---
 
 ## Field logs
 
 The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf) to home-server's
-**telemetry edge**; read them for car/phone debugging (the car has no adb). Unit U7 of home-server
+**telemetry ingest** at `ingest.falle.se` (the telemetry edge before U6; the native Alloy paths
+since); read them for car/phone debugging (the car has no adb). Unit U7 of home-server
 `docs/planning/TELEMETRY-DESIGN.md` (signed off 2026-10-04), built 2026-10-04.
 
 - **Where it lands:** on the Grafana stack since home-server GRAFANA-STACK U6 (2026-12-19),
@@ -17,11 +18,12 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   `tag`, `session_id`, `service_version` and `detected_level` are structured metadata, so
   filter them in the pipeline, e.g. `{service_name="retro-fm"} | tag="Playback"` or
   `| session_id="<id>"` (measured 2026-12-20: a selector matcher on them matches nothing).
-  Metrics: PromQL with `job="retro-fm"`, e.g. `retrofm_stream_connect_seconds_bucket`,
-  `retrofm_playback_errors_total`, `retrofm_rebuffer_total`.
+  Metrics: PromQL with `job="retro-fm"`, e.g.
+  `retrofm_stream_connect_seconds_bucket{job="retro-fm"}`, `retrofm_playback_errors_total`,
+  `retrofm_rebuffer_total`.
 - **Reading them from the seat**, without Grafana: `telemetry-query check`, then e.g.
   `telemetry-query logs retro-fm '{service_name="retro-fm"} | tag="Playback"' --start "$(date -d '1 hour ago' +%s)"`
-  or `telemetry-query metrics retro-fm 'retrofm_stream_connect_seconds_bucket'` or
+  or `telemetry-query metrics retro-fm 'retrofm_stream_connect_seconds_bucket{job="retro-fm"}'` or
   `telemetry-query traces retro-fm '{ name = "stream.episode" && span.stream.episode_end = "player_error" }' --start "$(date -d '7 days ago' +%s)" --end "$(date +%s)"`.
   The tool and its `telemetry-query` skill are installed on the dev seat by home-server
   (`bootstrap-dev.sh` §8); the skill says how to read an empty answer or an exit 1, and the
@@ -254,8 +256,10 @@ of that; a span holds all of it.
   span batch is refused, logs and metrics are unaffected (separate queue and backoff) and the
   refusal shows in logcat only. Re-check the production token with
   `git -C ~/dev/home-server fetch && git -C ~/dev/home-server show origin/main:terraform/prod/routes.auto.tfvars.json`.
-- **Not yet seen in Grafana** from a device build (the U10 acceptance). That needs a build
-  pointed at `ingest-lab.falle.se` and one stream played.
+- **Seen in Tempo (measured 2026-12-20):** production Tempo holds traces, the newest from
+  home-server's `u12-canary*` and two `retro-fm` `stream.load` traces dated 2026-12-15; no span
+  from a native-path build has arrived (its token is refused on production; see the state
+  above). The U10 lab acceptance cannot be re-run while the lab is off.
 
 Lessons from the old pipeline, kept because the mechanisms still apply:
 
