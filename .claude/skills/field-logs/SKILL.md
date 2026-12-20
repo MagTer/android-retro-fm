@@ -36,15 +36,16 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
 - **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; lab only until
   home-server GRAFANA-STACK U6/U7).** A build that also carries `RETROFM_TELEMETRY_NATIVE_CF_ID`
   and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access service token `telemetry-retro-fm`, this
-  source's own, made by home-server's `terraform/lab`; its record is home-server
-  `secrets/telemetry-retro-fm-lab.enc.yaml`) posts logs to `/retro-fm/v1/logs`, metrics to
-  `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no source key.
-  Behind Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever
-  the client sends; `service.name` is then not overwritten by anyone. The level is still read
-  from the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key
-  stay required. Absent either half, the build behaves exactly as before U3, and **no CI secret
-  carries it**: every release build is on the edge paths until U7 adds `TELEMETRY_NATIVE_CF_*`
-  to the release workflow with production's token. The paths are home-server's declaration
+  source's own) posts logs to `/retro-fm/v1/logs`, metrics to `/retro-fm/v1/metrics` and spans
+  to `/v1/traces`, with that token alone and no source key. The lab token was made by
+  home-server's `terraform/lab` (record `secrets/telemetry-retro-fm-lab.enc.yaml`); the release
+  workflow passes `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's
+  token (record `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release cut
+  from then on is on the native paths. Behind Access, one Alloy receiver sets the tenant
+  `retro-fm` in Loki, Mimir and Tempo whatever the client sends; `service.name` is then not
+  overwritten by anyone. The level is still read from the edge's `/v1/config` with the four
+  properties above (the plan's D4), so URL and key stay required. Absent either half, the build
+  behaves exactly as before U3. The paths are home-server's declaration
   (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they are a contract like the
   metric names. Logcat says which one a build uses, once at start: `ingest: native paths (…)` or
   `ingest: edge paths (…)`.
