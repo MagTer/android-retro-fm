@@ -42,14 +42,15 @@ since); read them for car/phone debugging (the car has no adb). Unit U7 of home-
   `service.name` from the key; what the app sends there is ignored.
 - **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; logs and metrics on
   production since home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria
-  stores).** A build that also
+  stores; spans on production since home-server PR #146, 2026-12-20, the first half of
+  GRAFANA-STACK U7).** A build that also
   carries `RETROFM_TELEMETRY_NATIVE_CF_ID` and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access
   service token `telemetry-retro-fm`, this source's own) posts logs to `/retro-fm/v1/logs`,
   metrics to `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no
-  source key. On production a native-path build's spans are refused (302): production's
-  `/v1/traces` still declares the shared `telemetry-ingest` token, so only an edge-path build's
-  spans arrive there until home-server GRAFANA-STACK U7 (dated state under "Stream traces
-  (Tempo)" below). The lab token was made by home-server's `terraform/lab` (record
+  source key. Production's `/v1/traces` admits `telemetry-retro-fm` since 2026-12-20
+  (home-server PR #146), so an edge-path build's shared token is refused there as on the lab;
+  spans from 1.0.75 arrived in production Tempo on 2026-12-20 23:39 (dated state under "Stream
+  traces (Tempo)" below). The lab token was made by home-server's `terraform/lab` (record
   `secrets/telemetry-retro-fm-lab.enc.yaml`); the release workflow passes
   `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's token (record
   `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release built from a commit
@@ -240,30 +241,34 @@ of that; a span holds all of it.
   overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
 - **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
   redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** An
-  Alloy receiver sets the tenant `retro-fm`. Which token production's `/v1/traces` admits is in
-  the dated state below — it decides whether a build's spans arrive. Read them in Grafana →
+  Alloy receiver sets the tenant `retro-fm`. Both clusters' `/v1/traces` admit only this
+  source's own `telemetry-retro-fm` token (production since 2026-12-20, home-server PR #146; the
+  lab since U2), so a native-path build's spans arrive and an edge-path build's are refused (302)
+  on both; the dated state is below. Read them in Grafana →
   Explore, datasource **`traces-retro-fm`**, on `https://logs.falle.se` (production) and
   `https://logs-lab.falle.se` (lab), or from the seat:
   `telemetry-query traces retro-fm '<TraceQL>' --start <unix> --end <unix>` (without them it
   reads only Tempo's recent live store). TraceQL, for example:
   `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,
   `{ span.stream.io_phase = "READ" }`, `{ name = "stream.load" && span.stream.outcome = "completed" && span.stream.load_ms < 60000 }`.
-- **State as of home-server `origin/main` 25151119 (2026-12-20 19:28 +0100):** Tempo and the
-  `traces-retro-fm` datasource are on **both clusters** (the lab is off; see above), Tempo's
-  blocks are in S3 and its retention is 14 d. On production,
-  `terraform/prod/routes.auto.tfvars.json` still declares `/v1/traces` with the shared
-  `telemetry-ingest` token, not `telemetry-retro-fm` (the route is home-server GRAFANA-STACK
-  U6-B's alloy-ingest one; moving the token is U7). So on production **a native-path build has
-  its spans refused (302)** — 1.0.75's logs and metrics arrived while its spans did not,
-  measured 2026-12-20 — and only an edge-path build (shared token) sends spans there; on the
-  lab since home-server GRAFANA-STACK U2 `/v1/traces` admits only `telemetry-retro-fm`. If a
-  span batch is refused, logs and metrics are unaffected (separate queue and backoff) and the
-  refusal shows in logcat only. Re-check the production token with
+- **State as of home-server `origin/main` 8458f541 (2026-12-20 23:35 +0100, PR #146):** Tempo
+  and the `traces-retro-fm` datasource are on **both clusters** (the lab is off; see above),
+  Tempo's blocks are in S3 and its retention is 14 d. On production,
+  `terraform/prod/routes.auto.tfvars.json` declares `/v1/traces` with `telemetry-retro-fm` since
+  2026-12-20 (the first half of home-server GRAFANA-STACK U7; the route is home-server
+  GRAFANA-STACK U6-B's alloy-ingest one). So on production **a native-path build's spans arrive
+  and an edge-path build's are refused (302)**, as on the lab since home-server GRAFANA-STACK U2
+  where `/v1/traces` admits only `telemetry-retro-fm`; 1.0.75's spans reached production Tempo
+  on 2026-12-20 23:39. If a span batch is refused, logs and metrics are unaffected (separate
+  queue and backoff) and the refusal shows in logcat only. Re-check the production token with
   `git -C ~/dev/home-server fetch && git -C ~/dev/home-server show origin/main:terraform/prod/routes.auto.tfvars.json`.
-- **Seen in Tempo (measured 2026-12-20):** production Tempo holds traces, the newest from
-  home-server's `u12-canary*` and two `retro-fm` `stream.load` traces dated 2026-12-15; no span
-  from a native-path build has arrived (its token is refused on production; see the state
-  above). The U10 lab acceptance cannot be re-run while the lab is off.
+- **Seen in Tempo (measured 2026-12-20 23:43 +0100):** production Tempo holds traces, the newest
+  four from `retro-fm` 1.0.75 on a Pixel 10 Pro, 23:39–23:41 local: three `stream.episode`
+  traces with `stream.connect` spans and one standalone `stream.connect`; before them,
+  home-server's `u12-canary*` and two `retro-fm` `stream.load` traces dated 2026-12-15. The
+  1.0.75 spans come from a native-path build, confirming production admits
+  `telemetry-retro-fm` (see the state above). The U10 lab acceptance cannot be re-run while the
+  lab is off.
 
 Lessons from the old pipeline, kept because the mechanisms still apply:
 
