@@ -1,26 +1,33 @@
 ---
 name: field-logs
-description: How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry edge, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.
+description: How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry ingest, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.
 ---
 
 ## Field logs
 
 The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf) to home-server's
-**telemetry edge**; read them for car/phone debugging (the car has no adb). Unit U7 of home-server
+**telemetry ingest** at `ingest.falle.se` (the telemetry edge before U6; the native Alloy paths
+since); read them for car/phone debugging (the car has no adb). Unit U7 of home-server
 `docs/planning/TELEMETRY-DESIGN.md` (signed off 2026-10-04), built 2026-10-04.
 
-- **Where it lands:** logs in VictoriaLogs `logs-apps` (30 d), metrics in VictoriaMetrics
-  `metrics-apps` (90 d), both in Grafana — production `https://logs.falle.se` (home-server
-  U9, 2026-10-04), lab `https://logs-lab.falle.se`. Queries: logs `service.name:retro-fm` (add
-  `tag:Playback`, `session.id:<id>`); metrics `{service_name="retro-fm"}`, e.g.
-  `retrofm_playback_errors_total`, `retrofm_rebuffer_total`,
-  `retrofm_stream_connect_seconds_bucket`.
+- **Where it lands:** on the Grafana stack since home-server GRAFANA-STACK U6 (2026-12-19),
+  which removed the VictoriaLogs/VictoriaMetrics stores (`logs-apps`/`metrics-apps`): logs in
+  Loki tenant `retro-fm` (30 d), metrics in Mimir tenant `retro-fm` (90 d), spans in Tempo
+  tenant `retro-fm` (14 d), all in Grafana — production `https://logs.falle.se`, lab
+  `https://logs-lab.falle.se` (off; see below). Logs: LogQL `{service_name="retro-fm"}`;
+  `tag`, `session_id`, `service_version` and `detected_level` are structured metadata, so
+  filter them in the pipeline, e.g. `{service_name="retro-fm"} | tag="Playback"` or
+  `| session_id="<id>"` (measured 2026-12-20: a selector matcher on them matches nothing).
+  Metrics: PromQL with `job="retro-fm"`, e.g.
+  `retrofm_stream_connect_seconds_bucket{job="retro-fm"}`, `retrofm_playback_errors_total`,
+  `retrofm_rebuffer_total`.
 - **Reading them from the seat**, without Grafana: `telemetry-query check`, then e.g.
-  `telemetry-query logs logs-apps '_time:1h service.name:retro-fm tag:Playback'` or
-  `telemetry-query metrics metrics-apps 'retrofm_playback_errors_total'`. The tool and its
-  `telemetry-query` skill are installed on the dev seat by home-server (`bootstrap-dev.sh`
-  §8); the skill says how to read an empty answer or an exit 1, and the queries above are
-  the part that belongs to this app.
+  `telemetry-query logs retro-fm '{service_name="retro-fm"} | tag="Playback"' --start "$(date -d '1 hour ago' +%s)"`
+  or `telemetry-query metrics retro-fm 'retrofm_stream_connect_seconds_bucket{job="retro-fm"}'` or
+  `telemetry-query traces retro-fm '{ name = "stream.episode" && span.stream.episode_end = "player_error" }' --start "$(date -d '7 days ago' +%s)" --end "$(date +%s)"`.
+  The tool and its `telemetry-query` skill are installed on the dev seat by home-server
+  (`bootstrap-dev.sh` §8); the skill says how to read an empty answer or an exit 1, and the
+  queries above are the part that belongs to this app.
 - **Ingest:** `RETROFM_TELEMETRY_URL` (production `https://ingest.falle.se` since home-server
   U9, 2026-10-04; lab `https://ingest-lab.falle.se`). Every request carries the source key and
   the Cloudflare Access service token (`RETROFM_TELEMETRY_KEY`, `RETROFM_TELEMETRY_CF_ID`,
@@ -33,18 +40,22 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   `gh secret list` shows when each was last set; it cannot show which edge they name. **A blank URL or key builds an app with telemetry off** — no
   exporter, no thread, no file, no request (`TelemetryTest` pins it). The edge stamps
   `service.name` from the key; what the app sends there is ignored.
-- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; production since
-  home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria stores).** A build that also
+- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; logs and metrics on
+  production since home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria
+  stores).** A build that also
   carries `RETROFM_TELEMETRY_NATIVE_CF_ID` and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access
   service token `telemetry-retro-fm`, this source's own) posts logs to `/retro-fm/v1/logs`,
   metrics to `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no
-  source key. The lab token was made by home-server's `terraform/lab` (record
+  source key. On production a native-path build's spans are refused (302): production's
+  `/v1/traces` still declares the shared `telemetry-ingest` token, so only an edge-path build's
+  spans arrive there until home-server GRAFANA-STACK U7 (dated state under "Stream traces
+  (Tempo)" below). The lab token was made by home-server's `terraform/lab` (record
   `secrets/telemetry-retro-fm-lab.enc.yaml`); the release workflow passes
   `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's token (record
   `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release built from a commit
   carrying that workflow change, with both secrets set, posts on the native paths. Behind
   Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever the
-  client sends; `service.name` is then not overwritten by anyone. The level is still read from
+  client sends, for requests that reach it; `service.name` is then not overwritten by anyone. The level is still read from
   the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key stay
   required. Absent either half, the build behaves exactly as before U3 — after U6 the edge
   ingest has no store and answers 503, so an edge-path build keeps retrying and spools logs on
@@ -52,10 +63,11 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they are a contract like the
   metric names. Logcat says which one a build uses, once at start: `ingest: native paths (…)` or
   `ingest: edge paths (…)`.
-  - Read it on the lab with the Grafana backend: `TELEMETRY_CLUSTER=lab telemetry-query logs
-    retro-fm '{service_name="retro-fm"}' --start 1h` and `TELEMETRY_CLUSTER=lab telemetry-query
-    metrics retro-fm 'retrofm_rebuffer_total'`; spans in Grafana on `logs-lab.falle.se`,
-    datasource `traces-retro-fm`. The LogsQL forms in this file are the edge path's.
+  - Read it with the Grafana backend: the seat commands are under "Reading them from the
+    seat" above. On the lab set `TELEMETRY_CLUSTER=lab` (the lab is off since home-server
+    LONGHORN-PROD-D18, so it answers unknown until a rehearsal brings it back); in Grafana on
+    `https://logs.falle.se` (production) and `https://logs-lab.falle.se` (lab), datasources
+    `loki-retro-fm`, `mimir-retro-fm`, `traces-retro-fm`.
   - Refusals on that path: Access answers a wrong or revoked token 302, a refusal as on the edge;
     a ~2.7 MB body was answered **400, not 413** (home-server's U2 canaries; the layer was not
     shown), so it is dropped, not split; Loki's 429 over the tenant rate passes through and is
@@ -100,9 +112,11 @@ moved over, or a property of the edge contract:
   plus `cast_stall_reload`/`cast_stall_hand_back` for the watchdog's escalations, which
   `onPlayerError` never sees. **The names are a shipped contract**: the edge admits exactly these
   three (home-server `clusters/base/telemetry/sources/retro-fm.yaml`) and drops any other, so a
-  new metric is a change there first. VictoriaMetrics' Prometheus naming leaves them unchanged
-  (the unit suffix and `total` are already in the name — its `sanitize.go`, read 2026-10-04 on
-  upstream main, not on the lab's pinned version). Budget: 500 series a day; this set is ~70.
+  new metric is a change there first. The Prometheus naming leaves them unchanged (the unit
+  suffix and `total` are already in the name; Mimir returns `retrofm_stream_connect_seconds_bucket`
+  and `_count` under those names, measured 2026-12-20; the `sanitize.go` note was read on
+  VictoriaMetrics upstream main 2026-10-04, before the Victoria stack was removed).
+  Budget: 500 series a day; this set is ~70.
   Cumulative temporality; metric points are buffered in memory only, not spooled — a process
   killed while offline loses its unsent points, i.e. the increments of that window (a new
   process starts its counters at zero, which `rate()`/`increase()` treat as a reset).
@@ -225,27 +239,31 @@ of that; a span holds all of it.
   (500 spans, memory only, never spooled). Its drops are counted in the same `telemetry buffer
   overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
 - **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
-  redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** On
-  production since home-server GRAFANA-STACK U6 (2026-12-19), as on the lab since
-  home-server GRAFANA-STACK U2, it admits only `telemetry-retro-fm` and an Alloy receiver sets
-  the tenant, so **a build without the native token has its spans refused (302)** and only a
-  build with it sends spans there. Read them in Grafana → Explore, datasource
-  **`traces-retro-fm`**, on `https://logs.falle.se` (production) and `https://logs-lab.falle.se`
-  (lab). TraceQL, for example:
+  redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** An
+  Alloy receiver sets the tenant `retro-fm`. Which token production's `/v1/traces` admits is in
+  the dated state below — it decides whether a build's spans arrive. Read them in Grafana →
+  Explore, datasource **`traces-retro-fm`**, on `https://logs.falle.se` (production) and
+  `https://logs-lab.falle.se` (lab), or from the seat:
+  `telemetry-query traces retro-fm '<TraceQL>' --start <unix> --end <unix>` (without them it
+  reads only Tempo's recent live store). TraceQL, for example:
   `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,
   `{ span.stream.io_phase = "READ" }`, `{ name = "stream.load" && span.stream.outcome = "completed" && span.stream.load_ms < 60000 }`.
-  `telemetry-query` does not read traces.
-- **State as of home-server `origin/main` 53954dd (2026-12-04):** Tempo and the
-  `traces-retro-fm` datasource are on **both clusters**; production's `/v1/traces` was applied
-  and measured end to end through Cloudflare that evening by the conducting session (anonymous
-  302, a spoofed tenant landing under `retro-fm`). Interim: Tempo's
-  storage is an emptyDir, so a restart of its pod loses the traces. If a span batch is refused,
-  logs and metrics are unaffected (separate queue and backoff) and the refusal shows in logcat
-  only. Production moved to the native paths at U6 (2026-12-19); see the native ingest path
-  above. Re-read the home-server tree rather than trusting this line:
-  `git -C ~/dev/home-server grep -l telemetry-tempo origin/main -- clusters/`.
-- **Not yet seen in Grafana** from a device build (the U10 acceptance). That needs a build
-  pointed at `ingest-lab.falle.se` and one stream played.
+- **State as of home-server `origin/main` 25151119 (2026-12-20 19:28 +0100):** Tempo and the
+  `traces-retro-fm` datasource are on **both clusters** (the lab is off; see above), Tempo's
+  blocks are in S3 and its retention is 14 d. On production,
+  `terraform/prod/routes.auto.tfvars.json` still declares `/v1/traces` with the shared
+  `telemetry-ingest` token, not `telemetry-retro-fm` (the route is home-server GRAFANA-STACK
+  U6-B's alloy-ingest one; moving the token is U7). So on production **a native-path build has
+  its spans refused (302)** — 1.0.75's logs and metrics arrived while its spans did not,
+  measured 2026-12-20 — and only an edge-path build (shared token) sends spans there; on the
+  lab since home-server GRAFANA-STACK U2 `/v1/traces` admits only `telemetry-retro-fm`. If a
+  span batch is refused, logs and metrics are unaffected (separate queue and backoff) and the
+  refusal shows in logcat only. Re-check the production token with
+  `git -C ~/dev/home-server fetch && git -C ~/dev/home-server show origin/main:terraform/prod/routes.auto.tfvars.json`.
+- **Seen in Tempo (measured 2026-12-20):** production Tempo holds traces, the newest from
+  home-server's `u12-canary*` and two `retro-fm` `stream.load` traces dated 2026-12-15; no span
+  from a native-path build has arrived (its token is refused on production; see the state
+  above). The U10 lab acceptance cannot be re-run while the lab is off.
 
 Lessons from the old pipeline, kept because the mechanisms still apply:
 
