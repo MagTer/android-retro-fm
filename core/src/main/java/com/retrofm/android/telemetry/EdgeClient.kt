@@ -107,9 +107,10 @@ class EdgeClient internal constructor(
      * spans then go to the native ingest path (home-server GRAFANA-STACK U2/U3), the level still
      * to the edge. False keeps every request exactly as it was before U3. The release workflow
      * passes the native token since 2026-12-20; production's paths exist since home-server
-     * GRAFANA-STACK U6 (2026-12-19), where the edge ingest has no store. Production's
-     * `/v1/traces` still admits only the shared token, so a native-path build's spans are refused
-     * (302) there until home-server GRAFANA-STACK U7 (see [postTraces]).
+     * GRAFANA-STACK U6 (2026-12-19), where the edge ingest has no store, and production's
+     * `/v1/traces` admits this source's own token since home-server PR #146 (2026-12-20, the
+     * first half of GRAFANA-STACK U7), so a native-path build's spans arrive there and an
+     * edge-path build's are refused (302) as on the lab (see [postTraces]).
      */
     val native: Boolean = nativeClientId.isNotBlank() && nativeClientSecret.isNotBlank()
 
@@ -125,12 +126,11 @@ class EdgeClient internal constructor(
     /**
      * Spans, to Tempo rather than the edge. When admitted, they end at the Alloy receiver that
      * sets the tenant `retro-fm` (home-server GRAFANA-STACK U2 on the lab, U6-B on production);
-     * the Access token differs. The lab's `/v1/traces` admits only this source's own
-     * `telemetry-retro-fm` (U2), so a native-path build's spans reach the receiver there while an
-     * edge-path build's shared token is refused before it. Production's still declares the shared
-     * `telemetry-ingest` token as of home-server origin/main 25151119 (2026-12-20), so the
-     * reverse holds there: an edge-path build's spans arrive while a native-path build's are
-     * refused (302); home-server GRAFANA-STACK U7 moves it.
+     * the Access token differs. Both clusters' `/v1/traces` admit only this source's own
+     * `telemetry-retro-fm` — the lab since U2, production since home-server PR #146 (2026-12-20,
+     * the first half of GRAFANA-STACK U7) — so a native-path build's spans reach the receiver on
+     * both while an edge-path build's shared token is refused before it (302). Spans from 1.0.75
+     * arrived in production Tempo on 2026-12-20 23:39.
      */
     fun postTraces(body: ByteArray): EdgeResult =
         if (native) postNative("/v1/traces", body) else post("/v1/traces", body)
