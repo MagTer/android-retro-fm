@@ -105,8 +105,9 @@ class EdgeClient internal constructor(
     /**
      * True when the build carries this source's own Access token (both halves): logs, metrics and
      * spans then go to the native ingest path (home-server GRAFANA-STACK U2/U3), the level still
-     * to the edge. False keeps every request exactly as it was before U3, which is what
-     * production devices do until home-server GRAFANA-STACK U6/U7 give production the paths.
+     * to the edge. False keeps every request exactly as it was before U3. The release workflow
+     * passes the native token since 2026-12-20; production's paths exist since home-server
+     * GRAFANA-STACK U6 (2026-12-19), where the edge ingest has no store.
      */
     val native: Boolean = nativeClientId.isNotBlank() && nativeClientSecret.isNotBlank()
 
@@ -120,10 +121,13 @@ class EdgeClient internal constructor(
         if (native) postNative("$NATIVE_SOURCE_PREFIX/v1/metrics", body) else post("/v1/metrics", body)
 
     /**
-     * Spans, to Tempo rather than the edge. Before U3 (home-server GRAFANA-STACK U9): an Exact
-     * Access path admitting the shared `telemetry-ingest` token, the tenant set by the route,
-     * and production still works that way. On the native path (U2 on the lab): the same path,
-     * admitting only this source's own token, an Alloy receiver setting the tenant.
+     * Spans, to Tempo rather than the edge. Both paths end at the Alloy receiver that sets the
+     * tenant `retro-fm` (home-server GRAFANA-STACK U2 on the lab, U6-B on production); the
+     * Access token differs. The lab's `/v1/traces` admits only this source's own
+     * `telemetry-retro-fm` (U2). Production's still declares the shared `telemetry-ingest` token
+     * as of home-server origin/main 25151119 (2026-12-20): a native-path build's spans are
+     * refused (302) there while an edge-path build's arrive; home-server GRAFANA-STACK U7 moves
+     * it.
      */
     fun postTraces(body: ByteArray): EdgeResult =
         if (native) postNative("/v1/traces", body) else post("/v1/traces", body)
