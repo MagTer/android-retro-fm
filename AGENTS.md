@@ -57,9 +57,9 @@ export ANDROID_HOME=~/android-sdk
   since 2026-12-05 the optional `_NATIVE_CF_ID`, `_NATIVE_CF_SECRET` that move logs, metrics and
   spans to home-server's native ingest path; the release workflow passes them from
   `TELEMETRY_NATIVE_CF_*` since 2026-12-20; see the `field-logs` skill). When set in
-  `~/.gradle/gradle.properties`, **every** local build — debug and
-  release — talks to the edge they name; absent, it has telemetry off and says so once, in
-  logcat (`Telemetry: telemetry off — …`). Check by name, never by value: `grep -oE '^RETROFM_TELEMETRY_[A-Z_]+'
+  `~/.gradle/gradle.properties`, **every** local build — debug and release — talks to the edge
+  they name; absent, it has telemetry off and says so once, in logcat (`Telemetry: telemetry
+  off — …`). Check by name, never by value: `grep -oE '^RETROFM_TELEMETRY_[A-Z_]+'
   ~/.gradle/gradle.properties`.
 - New OpenTelemetry classes can need R8 rules that only a release build reveals; they live in
   `core/consumer-rules.pro`, which both apps inherit.

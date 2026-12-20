@@ -46,16 +46,16 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever the
   client sends; `service.name` is then not overwritten by anyone. The level is still read from
   the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key stay
-  required. Absent either half, the build behaves exactly as before U3. The paths are
-  home-server's declaration (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they
-  are a contract like the metric names. Logcat says which one a build uses, once at start:
-  `ingest: native paths (…)` or `ingest: edge paths (…)`.
+  required. Absent either half, the build behaves exactly as before U3 — after U6 the edge
+  ingest has no store and answers 503, so an edge-path build keeps retrying and spools logs on
+  disk. The paths are home-server's declaration
+  (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they are a contract like the
+  metric names. Logcat says which one a build uses, once at start: `ingest: native paths (…)` or
+  `ingest: edge paths (…)`.
   - Read it on the lab with the Grafana backend: `TELEMETRY_CLUSTER=lab telemetry-query logs
     retro-fm '{service_name="retro-fm"}' --start 1h` and `TELEMETRY_CLUSTER=lab telemetry-query
-    metrics retro-fm 'retrofm_rebuffer_total'`; the same commands without `TELEMETRY_CLUSTER=lab`
-    read production. Spans in Grafana on `logs-lab.falle.se` (lab) or `logs.falle.se`
-    (production), datasource `traces-retro-fm`. The LogsQL forms in this file are the edge
-    path's.
+    metrics retro-fm 'retrofm_rebuffer_total'`; spans in Grafana on `logs-lab.falle.se`,
+    datasource `traces-retro-fm`. The LogsQL forms in this file are the edge path's.
   - Refusals on that path: Access answers a wrong or revoked token 302, a refusal as on the edge;
     a ~2.7 MB body was answered **400, not 413** (home-server's U2 canaries; the layer was not
     shown), so it is dropped, not split; Loki's 429 over the tenant rate passes through and is
@@ -226,10 +226,10 @@ of that; a span holds all of it.
   overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
 - **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
   redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** On
-  production (until home-server GRAFANA-STACK U6) it admits the shared token and an HTTPRoute
-  sets the tenant `retro-fm`; on the lab since home-server GRAFANA-STACK U2 it admits only
-  `telemetry-retro-fm` and an Alloy receiver sets the tenant, so **a lab build without the
-  native token has its spans refused (302)** and only a build with it sends spans there. Read them in Grafana → Explore, datasource
+  production since home-server GRAFANA-STACK U6 (2026-12-19), as on the lab since
+  home-server GRAFANA-STACK U2, it admits only `telemetry-retro-fm` and an Alloy receiver sets
+  the tenant, so **a build without the native token has its spans refused (302)** and only a
+  build with it sends spans there. Read them in Grafana → Explore, datasource
   **`traces-retro-fm`**, on `https://logs.falle.se` (production) and `https://logs-lab.falle.se`
   (lab). TraceQL, for example:
   `{ name = "stream.episode" && span.stream.episode_end = "player_error" }`,
@@ -241,7 +241,8 @@ of that; a span holds all of it.
   302, a spoofed tenant landing under `retro-fm`). Interim: Tempo's
   storage is an emptyDir, so a restart of its pod loses the traces. If a span batch is refused,
   logs and metrics are unaffected (separate queue and backoff) and the refusal shows in logcat
-  only. Re-read the home-server tree rather than trusting this line:
+  only. Production moved to the native paths at U6 (2026-12-19); see the native ingest path
+  above. Re-read the home-server tree rather than trusting this line:
   `git -C ~/dev/home-server grep -l telemetry-tempo origin/main -- clusters/`.
 - **Not yet seen in Grafana** from a device build (the U10 acceptance). That needs a build
   pointed at `ingest-lab.falle.se` and one stream played.
