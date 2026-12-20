@@ -40,18 +40,22 @@ since); read them for car/phone debugging (the car has no adb). Unit U7 of home-
   `gh secret list` shows when each was last set; it cannot show which edge they name. **A blank URL or key builds an app with telemetry off** — no
   exporter, no thread, no file, no request (`TelemetryTest` pins it). The edge stamps
   `service.name` from the key; what the app sends there is ignored.
-- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; production since
-  home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria stores).** A build that also
+- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; logs and metrics on
+  production since home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria
+  stores).** A build that also
   carries `RETROFM_TELEMETRY_NATIVE_CF_ID` and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access
   service token `telemetry-retro-fm`, this source's own) posts logs to `/retro-fm/v1/logs`,
   metrics to `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no
-  source key. The lab token was made by home-server's `terraform/lab` (record
+  source key. On production a native-path build's spans are refused (302): production's
+  `/v1/traces` still declares the shared `telemetry-ingest` token, so only an edge-path build's
+  spans arrive there until home-server GRAFANA-STACK U7 (dated state under "Stream traces
+  (Tempo)" below). The lab token was made by home-server's `terraform/lab` (record
   `secrets/telemetry-retro-fm-lab.enc.yaml`); the release workflow passes
   `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's token (record
   `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release built from a commit
   carrying that workflow change, with both secrets set, posts on the native paths. Behind
   Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever the
-  client sends; `service.name` is then not overwritten by anyone. The level is still read from
+  client sends, for requests that reach it; `service.name` is then not overwritten by anyone. The level is still read from
   the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key stay
   required. Absent either half, the build behaves exactly as before U3 — after U6 the edge
   ingest has no store and answers 503, so an edge-path build keeps retrying and spools logs on
