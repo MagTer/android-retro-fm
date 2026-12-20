@@ -33,26 +33,29 @@ The app ships logs and three metrics over **OpenTelemetry** (OTLP/HTTP protobuf)
   `gh secret list` shows when each was last set; it cannot show which edge they name. **A blank URL or key builds an app with telemetry off** — no
   exporter, no thread, no file, no request (`TelemetryTest` pins it). The edge stamps
   `service.name` from the key; what the app sends there is ignored.
-- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; lab only until
-  home-server GRAFANA-STACK U6/U7).** A build that also carries `RETROFM_TELEMETRY_NATIVE_CF_ID`
-  and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access service token `telemetry-retro-fm`, this
-  source's own) posts logs to `/retro-fm/v1/logs`, metrics to `/retro-fm/v1/metrics` and spans
-  to `/v1/traces`, with that token alone and no source key. The lab token was made by
-  home-server's `terraform/lab` (record `secrets/telemetry-retro-fm-lab.enc.yaml`); the release
-  workflow passes `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's
-  token (record `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release cut
-  from then on is on the native paths. Behind Access, one Alloy receiver sets the tenant
-  `retro-fm` in Loki, Mimir and Tempo whatever the client sends; `service.name` is then not
-  overwritten by anyone. The level is still read from the edge's `/v1/config` with the four
-  properties above (the plan's D4), so URL and key stay required. Absent either half, the build
-  behaves exactly as before U3. The paths are home-server's declaration
-  (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they are a contract like the
-  metric names. Logcat says which one a build uses, once at start: `ingest: native paths (…)` or
-  `ingest: edge paths (…)`.
+- **The native ingest path (home-server GRAFANA-STACK U3, built 2026-12-05; production since
+  home-server GRAFANA-STACK U6, 2026-12-19, which removed the Victoria stores).** A build that also
+  carries `RETROFM_TELEMETRY_NATIVE_CF_ID` and `RETROFM_TELEMETRY_NATIVE_CF_SECRET` (the Access
+  service token `telemetry-retro-fm`, this source's own) posts logs to `/retro-fm/v1/logs`,
+  metrics to `/retro-fm/v1/metrics` and spans to `/v1/traces`, with that token alone and no
+  source key. The lab token was made by home-server's `terraform/lab` (record
+  `secrets/telemetry-retro-fm-lab.enc.yaml`); the release workflow passes
+  `TELEMETRY_NATIVE_CF_ID` and `TELEMETRY_NATIVE_CF_SECRET` from production's token (record
+  `secrets/telemetry-retro-fm-prod.enc.yaml`) since 2026-12-20, so a release built from a commit
+  carrying that workflow change, with both secrets set, posts on the native paths. Behind
+  Access, one Alloy receiver sets the tenant `retro-fm` in Loki, Mimir and Tempo whatever the
+  client sends; `service.name` is then not overwritten by anyone. The level is still read from
+  the edge's `/v1/config` with the four properties above (the plan's D4), so URL and key stay
+  required. Absent either half, the build behaves exactly as before U3. The paths are
+  home-server's declaration (`clusters/base/telemetry/sources/retro-fm.yaml`, `native`), so they
+  are a contract like the metric names. Logcat says which one a build uses, once at start:
+  `ingest: native paths (…)` or `ingest: edge paths (…)`.
   - Read it on the lab with the Grafana backend: `TELEMETRY_CLUSTER=lab telemetry-query logs
     retro-fm '{service_name="retro-fm"}' --start 1h` and `TELEMETRY_CLUSTER=lab telemetry-query
-    metrics retro-fm 'retrofm_rebuffer_total'`; spans in Grafana on `logs-lab.falle.se`,
-    datasource `traces-retro-fm`. The LogsQL forms in this file are the edge path's.
+    metrics retro-fm 'retrofm_rebuffer_total'`; the same commands without `TELEMETRY_CLUSTER=lab`
+    read production. Spans in Grafana on `logs-lab.falle.se` (lab) or `logs.falle.se`
+    (production), datasource `traces-retro-fm`. The LogsQL forms in this file are the edge
+    path's.
   - Refusals on that path: Access answers a wrong or revoked token 302, a refusal as on the edge;
     a ~2.7 MB body was answered **400, not 413** (home-server's U2 canaries; the layer was not
     shown), so it is dropped, not split; Loki's 429 over the tenant rate passes through and is
