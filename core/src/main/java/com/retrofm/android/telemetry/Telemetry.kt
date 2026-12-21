@@ -1,5 +1,6 @@
 package com.retrofm.android.telemetry
 
+import android.os.SystemClock
 import android.util.Log
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
@@ -9,6 +10,7 @@ import io.opentelemetry.api.metrics.LongCounter
 import io.opentelemetry.exporter.internal.otlp.logs.LogsRequestMarshaler
 import io.opentelemetry.exporter.internal.otlp.metrics.MetricsRequestMarshaler
 import io.opentelemetry.exporter.internal.otlp.traces.TraceRequestMarshaler
+import io.opentelemetry.sdk.common.Clock
 import io.opentelemetry.sdk.common.CompletableResultCode
 import io.opentelemetry.sdk.common.InternalTelemetryVersion
 import io.opentelemetry.sdk.logs.SdkLoggerProvider
@@ -199,11 +201,12 @@ class Telemetry private constructor(
 
     private val tracerProvider: SdkTracerProvider = SdkTracerProvider.builder()
         .setResource(resource)
+        .setClock(BootTimeClock(now))
         .addSpanProcessor(BatchSpanProcessor.builder(QueueSpanExporter(spanQueue)).build())
         .build()
 
     /** The stream's connection traces; [StreamTraceSink] says what and why. */
-    private val otelStreamTraces = OtelStreamTraces(tracerProvider.get(INSTRUMENTATION_SCOPE))
+    private val otelStreamTraces = OtelStreamTraces(tracerProvider.get(INSTRUMENTATION_SCOPE), now = now)
     val streamTraces: StreamTraceSink = otelStreamTraces
 
     private val logger = loggerProvider.get(INSTRUMENTATION_SCOPE)
@@ -500,4 +503,23 @@ class Telemetry private constructor(
             TraceRequestMarshaler.create(spans).writeBinaryTo(it)
         }.toByteArray()
     }
+}
+
+/**
+ * OpenTelemetry [Clock] backed by [SystemClock.elapsedRealtimeNanos] (`CLOCK_BOOTTIME`) instead of
+ * the SDK's default [System.nanoTime] (`CLOCK_MONOTONIC`), which pauses during Android deep sleep.
+ *
+ * `SdkSpan` anchors one `AnchoredClock` on the root span (`stream.episode`) and derives every
+ * child span's start and end from `nanoTime()` deltas (read from `opentelemetry-sdk-trace` 1.65.0
+ * bytecode, 2026-12-21). When a car sleeps mid-episode, the default clock freezes while wall time
+ * advances, shifting post-sleep `stream.load` spans behind `stream.connect` and logs by the sleep
+ * duration (observed 2026-12-21 on VolvoCars, trace `76a3c4f6`: 5 min 36.6 s behind).
+ * `elapsedRealtimeNanos` stays monotonic with nanosecond precision and keeps ticking across sleep.
+ */
+internal class BootTimeClock(
+    private val wallMs: () -> Long = System::currentTimeMillis,
+    private val bootNanos: () -> Long = SystemClock::elapsedRealtimeNanos,
+) : Clock {
+    override fun now(): Long = TimeUnit.MILLISECONDS.toNanos(wallMs())
+    override fun nanoTime(): Long = bootNanos()
 }
