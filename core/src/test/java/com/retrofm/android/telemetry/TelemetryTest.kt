@@ -7,7 +7,10 @@ import io.opentelemetry.proto.logs.v1.LogRecord
 import io.opentelemetry.sdk.resources.Resource
 import java.io.File
 import java.nio.file.Files
+import java.time.Duration
 import java.util.Collections
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
@@ -255,6 +258,67 @@ class TelemetryTest {
         assertEquals(403L, attrs.getValue("http.response.status_code").intValue)
         assertEquals("n02-us1.rcs.revma.com", attrs.getValue("stream.resolved_host").stringValue)
         assertEquals("OPEN", attrs.getValue("stream.io_phase").stringValue)
+    }
+
+    @Test
+    fun `stream spans advance across deep sleep and stay aligned with stream connect`() = runBlocking {
+        // Reproduces 2026-12-21 VolvoCars trace 76a3c4f6: the car slept ~337 s mid-episode,
+        // during which System.nanoTime() paused while SystemClock.elapsedRealtimeNanos() and
+        // wall time kept advancing. With OTel's default SystemClock, the post-sleep loads landed
+        // 5 min 37 s before stream.connect and load 1's span duration missed the sleep.
+        val wallMs = AtomicLong(1_797_839_700_000L)
+        val t = Telemetry.start(
+            settings(), Resource.empty(), limits(), null, now = wallMs::get,
+        )!!.also { started += it }
+
+        t.streamTraces.loadStarted(1, "stream.rcs.revma.com", 0)
+        // Simulate 337 s of deep sleep: elapsedRealtimeNanos and wall clock advance; JVM
+        // System.nanoTime() does not.
+        val sleepMs = 337_000L
+        wallMs.addAndGet(sleepMs)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(sleepMs))
+
+        t.streamTraces.loadEnded(
+            1,
+            LoadEnd("error", "n02-eu2.rcs.revma.com", null, bytes = 4_606_347, loadMs = sleepMs, errorType = "SocketTimeoutException", ioPhase = "READ", fatal = true),
+        )
+        // Resume after sleep: connect starts at +3 s, retry load runs at +4 s, audio arrives at +17 s.
+        wallMs.addAndGet(4_000L)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(4))
+        t.streamTraces.loadStarted(2, "stream.rcs.revma.com", 0)
+        wallMs.addAndGet(1_000L)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        t.streamTraces.loadEnded(
+            2,
+            LoadEnd("error", "stream.rcs.revma.com", null, bytes = 0, loadMs = 1_000, errorType = "UnknownHostException", ioPhase = "OPEN", fatal = false),
+        )
+        wallMs.addAndGet(12_000L)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(12))
+        t.streamTraces.connected(14_000L, PlaybackMeter.CAUSE_START, PlaybackMeter.ROUTE_LOCAL)
+        t.streamTraces.playerError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", null, 0, remote = false)
+        t.flush()
+
+        val spans = synchronized(traceBodies) {
+            traceBodies.flatMap { r -> r.resourceSpansList.flatMap { rs -> rs.scopeSpansList.flatMap { it.spansList } } }
+        }
+        val episode = spans.single { it.name == "stream.episode" }
+        val loads = spans.filter { it.name == "stream.load" }.sortedBy { it.startTimeUnixNano }
+        val connect = spans.single { it.name == "stream.connect" }
+        val sleepNanos = TimeUnit.MILLISECONDS.toNanos(sleepMs)
+
+        assertTrue(
+            "load 1 duration (${TimeUnit.NANOSECONDS.toMillis(loads[0].endTimeUnixNano - loads[0].startTimeUnixNano)} ms) must include the $sleepMs ms sleep",
+            loads[0].endTimeUnixNano - loads[0].startTimeUnixNano >= sleepNanos,
+        )
+        assertTrue(
+            "episode duration (${TimeUnit.NANOSECONDS.toMillis(episode.endTimeUnixNano - episode.startTimeUnixNano)} ms) must include the $sleepMs ms sleep",
+            episode.endTimeUnixNano - episode.startTimeUnixNano >= sleepNanos,
+        )
+        assertTrue(
+            "post-sleep load 2 (${loads[1].startTimeUnixNano}..${loads[1].endTimeUnixNano}) must sit inside stream.connect (${connect.startTimeUnixNano}..${connect.endTimeUnixNano}), not minutes before it",
+            loads[1].startTimeUnixNano in connect.startTimeUnixNano..connect.endTimeUnixNano &&
+                loads[1].endTimeUnixNano <= connect.endTimeUnixNano,
+        )
     }
 
     @Test

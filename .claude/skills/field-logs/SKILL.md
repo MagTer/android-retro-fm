@@ -239,6 +239,14 @@ of that; a span holds all of it.
   misbehaves, which is not when anyone has raised the level. Spans go to their own `EdgeQueue`
   (500 spans, memory only, never spooled). Its drops are counted in the same `telemetry buffer
   overflow` WARN as logs and metrics. `TelemetryTest` sends an episode at level WARN.
+- **Span clock (`BootTimeClock` in `Telemetry.kt`, since 2026-12-21).** `SdkTracerProvider`
+  uses `SystemClock.elapsedRealtimeNanos()` (`CLOCK_BOOTTIME`) for `Clock.nanoTime()` instead
+  of OpenTelemetry's default `SystemClock` (`System.nanoTime()`, `CLOCK_MONOTONIC`). Because
+  `SdkSpan` shares one `AnchoredClock` from the root `stream.episode` across every child
+  `stream.load`, `System.nanoTime()` pausing during Android deep sleep shifted post-sleep
+  `stream.load` spans behind `stream.connect` and Loki logs by the sleep duration (measured
+  2026-12-21 on VolvoCars, trace `76a3c4f6`: 5 min 36.6 s behind). `TelemetryTest` pins it
+  against `ShadowSystemClock.advanceBy`.
 - **Where they land:** `POST /v1/traces` on the same ingest host, through `EdgeClient` (no
   redirect followed). **home-server routes that path to Tempo, not to the telemetry edge.** An
   Alloy receiver sets the tenant `retro-fm`. Both clusters' `/v1/traces` admit only this
