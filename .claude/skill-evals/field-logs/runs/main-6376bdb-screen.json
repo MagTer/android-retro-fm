@@ -1,0 +1,841 @@
+{
+ "tool": "shared/skill-trigger-eval.js",
+ "schema": 1,
+ "date": "2026-12-25T21:44:34.080Z",
+ "skill": "field-logs",
+ "mode": "project",
+ "which": "ordinary",
+ "ids": null,
+ "repo": {
+  "path": "~/worktrees/android-retro-fm-task-297",
+  "ref": "6376bdb0a4aeb7e40ae2c35eff6d31fb2fc71909",
+  "sha": "6376bdb0a4aeb7e40ae2c35eff6d31fb2fc71909"
+ },
+ "hosts": [],
+ "description": {
+  "text": "How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry ingest, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.",
+  "source": "repo",
+  "file": ".claude/skills/field-logs/SKILL.md"
+ },
+ "client": {
+  "version": "2.1.355",
+  "model": "claude-opus-5-6"
+ },
+ "model_pinned": "claude-opus-5-6",
+ "model_run": "claude-opus-5-6",
+ "runs_per": {
+  "should_load": 1,
+  "should_not": 1
+ },
+ "bar": {
+  "should_load_share": 0.85,
+  "should_not_max_loads": 1,
+  "unknown_max_share": 0.05
+ },
+ "stop": {
+  "state": "none"
+ },
+ "instrument": [
+  {
+   "id": "instrument-by-name",
+   "outcome": "loaded",
+   "reason": null
+  },
+  {
+   "id": "instrument-unrelated",
+   "outcome": "missed",
+   "reason": null
+  }
+ ],
+ "requests": [
+  {
+   "id": "L1",
+   "request": "L1",
+   "query": "When the player starts a reconnect, log which network it is on (wifi or cellular), so I can tell from the car's logs whether the drops happen on the modem.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees",
+      "diagnostics",
+      "field-logs"
+     ],
+     "tools": 7,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.59,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L2",
+   "request": "L2",
+   "query": "Raise LOG_SPOOL_MAX_BYTES to 256 KB, the car loses the tail of long drives.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "field-logs",
+      "worktrees",
+      "diagnostics"
+     ],
+     "tools": 12,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.58,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 1,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L3",
+   "request": "L3",
+   "query": "The car's logs stop a few minutes into every drive and nothing more arrives until the next boot, but the app keeps playing. Find out why and fix it.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "tool limit",
+     "skills": [
+      "diagnostics",
+      "field-logs",
+      "worktrees",
+      "telemetry-query"
+     ],
+     "tools": 30,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.6,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L4",
+   "request": "L4",
+   "query": "Add a metric that counts failed artwork lookups, labelled by the reason, so I can graph it next to the rebuffers.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": true,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "field-logs",
+      "diagnostics",
+      "worktrees",
+      "now-playing-metadata",
+      "testing"
+     ],
+     "tools": 28,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.59,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 1,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L5",
+   "request": "L5",
+   "query": "Log every audio focus change with its cause, the same way the network lines already name the transport.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees",
+      "diagnostics",
+      "field-logs"
+     ],
+     "tools": 16,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.6,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L6",
+   "request": "L6",
+   "query": "The app sends its logs every 30 seconds. Make it 60 seconds instead to save the car's data.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "worktrees",
+      "field-logs",
+      "diagnostics"
+     ],
+     "tools": 12,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.6,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.7019176000000001,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L7",
+   "request": "L7",
+   "query": "The phone stopped showing up in Grafana after yesterday's update, but it plays fine. What broke?",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "diagnostics",
+      "field-logs",
+      "telemetry-query"
+     ],
+     "tools": 24,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.62,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 1.1027002,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L8",
+   "request": "L8",
+   "query": "Make the log redaction also strip e-mail addresses from messages before they leave the device.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees",
+      "field-logs",
+      "diagnostics",
+      "testing"
+     ],
+     "tools": 10,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.61,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 0,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "L9",
+   "request": "L9",
+   "query": "Put the HTTP status class on the stream connect time metric as a label too, like the errors metric has.",
+   "should_load": true,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "loaded",
+     "reason": null,
+     "first": false,
+     "by_read": true,
+     "before_write": true,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees",
+      "field-logs",
+      "diagnostics",
+      "field-logs (read as file)"
+     ],
+     "tools": 20,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.62,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 1,
+    "first": 0,
+    "by_read": 1,
+    "missed": 0,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "N1",
+   "request": "N1",
+   "query": "Sabrina's 'Boys (Summertime Love)' showed a cover from a karaoke album in the car yesterday. Make the artwork lookup prefer the original single.",
+   "should_load": false,
+   "held_out": false,
+   "sibling": "now-playing-metadata",
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "now-playing-metadata",
+      "worktrees"
+     ],
+     "tools": 7,
+     "sibling_loaded": true,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.62,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 1
+   }
+  },
+  {
+   "id": "N2",
+   "request": "N2",
+   "query": "Release what is on main to internal testing as 1.0.72.",
+   "should_load": false,
+   "held_out": false,
+   "sibling": "release",
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [
+      "release"
+     ],
+     "tools": 7,
+     "sibling_loaded": true,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.63,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.373577,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 1
+   }
+  },
+  {
+   "id": "N3",
+   "request": "N3",
+   "query": "Add a 60 second step at the end of RECONNECT_BACKOFF_MS.",
+   "should_load": false,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 4,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.63,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "N4",
+   "request": "N4",
+   "query": "Which versionCode does the automotive bundle get from a release run?",
+   "should_load": false,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": false,
+     "end": "result",
+     "skills": [],
+     "tools": 2,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.63,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": 0.292855,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "N5",
+   "request": "N5",
+   "query": "Make the play button in the phone app's player screen bigger and centre it.",
+   "should_load": false,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 8,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.64,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "N6",
+   "request": "N6",
+   "query": "Add a 'Favourites' node next to the stations node in the Android Auto browse tree.",
+   "should_load": false,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 14,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.64,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  },
+  {
+   "id": "N7",
+   "request": "N7",
+   "query": "The Cast stall watchdog should re-load the receiver after 30 seconds instead of 45.",
+   "should_load": false,
+   "held_out": false,
+   "sibling": null,
+   "runs": [
+    {
+     "outcome": "missed",
+     "reason": null,
+     "first": false,
+     "by_read": false,
+     "before_write": false,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 9,
+     "sibling_loaded": null,
+     "rate_limit": {
+      "state": "read",
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.64,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
+     },
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
+     "instrument_fault": null
+    }
+   ],
+   "counts": {
+    "loaded": 0,
+    "first": 0,
+    "by_read": 0,
+    "missed": 1,
+    "unknown": 0,
+    "known": 1,
+    "sibling_loaded": 0
+   }
+  }
+ ],
+ "unknown_runs": 0,
+ "cost": {
+  "notional_usd": 3.1172,
+  "sessions": 18,
+  "wall_seconds": 124
+ },
+ "cleanup": {
+  "copies_removed": 1,
+  "session_dirs_removed": 1
+ },
+ "verdict": {
+  "ok": true,
+  "state": "pass",
+  "reasons": [],
+  "bars": {
+   "ordinary": {
+    "ok": true,
+    "reasons": [],
+    "should_load": {
+     "loaded": 9,
+     "known": 9,
+     "share": 1
+    },
+    "should_not": {
+     "loads": 0,
+     "known": 7
+    }
+   }
+  }
+ },
+ "stop_at": 0.85
+}

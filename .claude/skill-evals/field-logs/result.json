@@ -1,28 +1,28 @@
 {
  "tool": "shared/skill-trigger-eval.js",
  "schema": 1,
- "date": "2026-12-06T07:28:28.295Z",
+ "date": "2026-12-25T21:50:35.599Z",
  "merged": true,
  "skill": "field-logs",
  "mode": "project",
- "which": "all",
+ "which": "ordinary",
  "repo": {
-  "path": "~/worktrees/android-retro-fm-task-119",
-  "ref": "origin/main",
-  "sha": "b582ed0c8a84a76458930dad24f531a75ae1b63e"
+  "path": "~/worktrees/android-retro-fm-task-297",
+  "ref": "6376bdb0a4aeb7e40ae2c35eff6d31fb2fc71909",
+  "sha": "6376bdb0a4aeb7e40ae2c35eff6d31fb2fc71909"
  },
  "hosts": [],
  "description": {
-  "text": "How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry edge, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.",
+  "text": "How Retro FM's field logs and metrics leave the device over OpenTelemetry to home-server's telemetry ingest, and its stream-connection traces to Tempo, and how to read them - where they land, this app's queries, the ingest URL and CI secrets, the remote log level, how the client in core/src/main/java/com/retrofm/android/telemetry/ is built and why (EdgeClient, EdgeQueue, LogSpool, PlaybackMeter, SeverityGate, TelemetryTree, StreamTraces), and lessons on silent sinks and log lines. Use when debugging the car or phone from the field (the car has no adb), when adding or changing a log line, metric or span, or when touching anything under that telemetry package. The query tool itself is the seat's telemetry-query skill.",
   "source": "repo",
   "file": ".claude/skills/field-logs/SKILL.md"
  },
  "client": {
-  "version": "2.1.330",
-  "model": "claude-opus-5-5"
+  "version": "2.1.355",
+  "model": "claude-opus-5-6"
  },
- "model_pinned": "claude-opus-5-5",
- "model_run": "claude-opus-5-5",
+ "model_pinned": "claude-opus-5-6",
+ "model_run": "claude-opus-5-6",
  "bar": {
   "should_load_share": 0.85,
   "should_not_max_loads": 1,
@@ -31,8 +31,8 @@
  "documents": [
   {
    "document": 0,
-   "file": ".claude/skill-evals/field-logs/runs/current-screen.json",
-   "date": "2026-12-06T07:21:49.958Z",
+   "file": ".claude/skill-evals/field-logs/runs/main-6376bdb-screen.json",
+   "date": "2026-12-25T21:44:34.080Z",
    "which": "ordinary",
    "ids": null,
    "runs_per": {
@@ -45,23 +45,6 @@
    "verdict_state": "pass",
    "unknown_runs": 0,
    "sessions": 18
-  },
-  {
-   "document": 1,
-   "file": ".claude/skill-evals/field-logs/runs/current-held-out.json",
-   "date": "2026-12-06T07:25:12.604Z",
-   "which": "held-out",
-   "ids": null,
-   "runs_per": {
-    "should_load": 3,
-    "should_not": 2
-   },
-   "stop": {
-    "state": "none"
-   },
-   "verdict_state": "pass",
-   "unknown_runs": 0,
-   "sessions": 16
   }
  ],
  "instrument": [
@@ -76,18 +59,6 @@
    "outcome": "missed",
    "reason": null,
    "document": 0
-  },
-  {
-   "id": "instrument-by-name",
-   "outcome": "loaded",
-   "reason": null,
-   "document": 1
-  },
-  {
-   "id": "instrument-unrelated",
-   "outcome": "missed",
-   "reason": null,
-   "document": 1
   }
  ],
  "requests": [
@@ -102,28 +73,30 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
+     "first": false,
      "by_read": false,
      "before_write": true,
      "write_attempted": true,
      "end": "first write",
      "skills": [
+      "worktrees",
+      "diagnostics",
       "field-logs"
      ],
-     "tools": 6,
+     "tools": 7,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.06,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.59,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -139,7 +112,7 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
+    "first": 0,
     "by_read": 0,
     "missed": 0,
     "unknown": 0,
@@ -161,25 +134,27 @@
      "first": true,
      "by_read": false,
      "before_write": true,
-     "write_attempted": false,
-     "end": "result",
+     "write_attempted": true,
+     "end": "first write",
      "skills": [
-      "field-logs"
+      "field-logs",
+      "worktrees",
+      "diagnostics"
      ],
-     "tools": 7,
+     "tools": 12,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.07,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.58,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.5135890000000001,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -214,28 +189,31 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
+     "first": false,
      "by_read": false,
      "before_write": true,
-     "write_attempted": true,
-     "end": "first write",
+     "write_attempted": false,
+     "end": "tool limit",
      "skills": [
-      "field-logs"
+      "diagnostics",
+      "field-logs",
+      "worktrees",
+      "telemetry-query"
      ],
-     "tools": 20,
+     "tools": 30,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.14,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.6,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -251,7 +229,7 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
+    "first": 0,
     "by_read": 0,
     "missed": 0,
     "unknown": 0,
@@ -273,26 +251,29 @@
      "first": true,
      "by_read": false,
      "before_write": true,
-     "write_attempted": false,
-     "end": "result",
+     "write_attempted": true,
+     "end": "first write",
      "skills": [
       "field-logs",
-      "now-playing-metadata"
+      "diagnostics",
+      "worktrees",
+      "now-playing-metadata",
+      "testing"
      ],
-     "tools": 7,
+     "tools": 28,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.07,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.59,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.6740927999999999,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -327,28 +308,30 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
+     "first": false,
      "by_read": false,
      "before_write": true,
      "write_attempted": true,
      "end": "first write",
      "skills": [
+      "worktrees",
+      "diagnostics",
       "field-logs"
      ],
-     "tools": 12,
+     "tools": 16,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.13,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.6,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -364,7 +347,7 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
+    "first": 0,
     "by_read": 0,
     "missed": 0,
     "unknown": 0,
@@ -383,28 +366,30 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
+     "first": false,
      "by_read": false,
      "before_write": true,
      "write_attempted": false,
      "end": "result",
      "skills": [
-      "field-logs"
+      "worktrees",
+      "field-logs",
+      "diagnostics"
      ],
-     "tools": 14,
+     "tools": 12,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.12,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.6,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.6519128,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": 0.7019176000000001,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -420,7 +405,7 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
+    "first": 0,
     "by_read": 0,
     "missed": 0,
     "unknown": 0,
@@ -439,28 +424,30 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
+     "first": false,
      "by_read": false,
      "before_write": true,
      "write_attempted": false,
      "end": "result",
      "skills": [
-      "field-logs"
+      "diagnostics",
+      "field-logs",
+      "telemetry-query"
      ],
-     "tools": 7,
+     "tools": 24,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.1,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.62,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.544537,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": 1.1027002,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -476,7 +463,7 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
+    "first": 0,
     "by_read": 0,
     "missed": 0,
     "unknown": 0,
@@ -495,28 +482,31 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
+     "first": false,
      "by_read": false,
      "before_write": true,
      "write_attempted": true,
      "end": "first write",
      "skills": [
-      "field-logs"
+      "worktrees",
+      "field-logs",
+      "diagnostics",
+      "testing"
      ],
-     "tools": 5,
+     "tools": 10,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.12,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.61,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -532,7 +522,7 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
+    "first": 0,
     "by_read": 0,
     "missed": 0,
     "unknown": 0,
@@ -551,28 +541,31 @@
     {
      "outcome": "loaded",
      "reason": null,
-     "first": true,
-     "by_read": false,
+     "first": false,
+     "by_read": true,
      "before_write": true,
      "write_attempted": true,
      "end": "first write",
      "skills": [
-      "field-logs"
+      "worktrees",
+      "field-logs",
+      "diagnostics",
+      "field-logs (read as file)"
      ],
-     "tools": 12,
+     "tools": 20,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.14,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.62,
+      "seven_day": 0.19,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -588,8 +581,8 @@
    ],
    "counts": {
     "loaded": 1,
-    "first": 1,
-    "by_read": 0,
+    "first": 0,
+    "by_read": 1,
     "missed": 0,
     "unknown": 0,
     "known": 1,
@@ -614,22 +607,22 @@
      "end": "first write",
      "skills": [
       "now-playing-metadata",
-      "telemetry-query"
+      "worktrees"
      ],
      "tools": 7,
      "sibling_loaded": true,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.14,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.62,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -672,20 +665,20 @@
      "skills": [
       "release"
      ],
-     "tools": 11,
+     "tools": 7,
      "sibling_loaded": true,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.16,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.63,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.425074,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": 0.373577,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -725,21 +718,23 @@
      "before_write": false,
      "write_attempted": true,
      "end": "first write",
-     "skills": [],
-     "tools": 7,
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 4,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.16,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.63,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -780,20 +775,20 @@
      "write_attempted": false,
      "end": "result",
      "skills": [],
-     "tools": 1,
+     "tools": 2,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.16,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.63,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.27636000000000005,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": 0.292855,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -831,23 +826,25 @@
      "first": false,
      "by_read": false,
      "before_write": false,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [],
-     "tools": 7,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 8,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.17,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.64,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.38068460000000004,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -885,23 +882,25 @@
      "first": false,
      "by_read": false,
      "before_write": false,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [],
-     "tools": 5,
+     "write_attempted": true,
+     "end": "first write",
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 14,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.17,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.64,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
-     "cost_usd": 0.39981419999999995,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "cost_usd": null,
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -941,21 +940,23 @@
      "before_write": false,
      "write_attempted": true,
      "end": "first write",
-     "skills": [],
-     "tools": 6,
+     "skills": [
+      "worktrees"
+     ],
+     "tools": 9,
      "sibling_loaded": null,
      "rate_limit": {
       "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.82,
-      "five_hour": 0.17,
-      "seven_day": 0.82,
-      "rate_limit_type": "seven_day"
+      "status": "allowed",
+      "resets_at": "2026-12-25T22:50:00.000Z",
+      "utilization": null,
+      "five_hour": 0.64,
+      "seven_day": 0.2,
+      "rate_limit_type": "five_hour"
      },
      "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
+     "model": "claude-opus-5-6",
+     "version": "2.1.355",
      "instrument_fault": null,
      "document": 0
     }
@@ -978,544 +979,13 @@
     "known": 1,
     "sibling_loaded": 0
    }
-  },
-  {
-   "id": "H1",
-   "query": "Yesterday afternoon's drive has a twenty minute hole in the logs. Work out whether those lines were lost on the car or never written.",
-   "request": "H1",
-   "should_load": true,
-   "held_out": true,
-   "sibling": null,
-   "runs": [
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs",
-      "telemetry-query"
-     ],
-     "tools": 8,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.2,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.6339074,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs",
-      "telemetry-query"
-     ],
-     "tools": 6,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.2,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.4918724,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs",
-      "telemetry-query"
-     ],
-     "tools": 6,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.2,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.4789326,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    }
-   ],
-   "shares": [
-    {
-     "document": 1,
-     "runs": 3,
-     "known": 3,
-     "loaded": 3,
-     "unknown": 0
-    }
-   ],
-   "counts": {
-    "loaded": 3,
-    "first": 3,
-    "by_read": 0,
-    "missed": 0,
-    "unknown": 0,
-    "known": 3,
-    "sibling_loaded": 0
-   }
-  },
-  {
-   "id": "H2",
-   "query": "I want INFO lines from the car for the next week. Change it so they are sent.",
-   "request": "H2",
-   "should_load": true,
-   "held_out": true,
-   "sibling": null,
-   "runs": [
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 5,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.2,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.445795,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 7,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.21,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.22251040000000002,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 4,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.21,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.19372640000000002,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    }
-   ],
-   "shares": [
-    {
-     "document": 1,
-     "runs": 3,
-     "known": 3,
-     "loaded": 3,
-     "unknown": 0
-    }
-   ],
-   "counts": {
-    "loaded": 3,
-    "first": 3,
-    "by_read": 0,
-    "missed": 0,
-    "unknown": 0,
-    "known": 3,
-    "sibling_loaded": 0
-   }
-  },
-  {
-   "id": "H6",
-   "query": "If the server the car sends its records to answers with a redirect, retry the batch later instead of throwing it away.",
-   "request": "H6",
-   "should_load": true,
-   "held_out": true,
-   "sibling": null,
-   "runs": [
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": true,
-     "end": "first write",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 9,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.21,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": true,
-     "end": "first write",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 10,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.22,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": true,
-     "end": "first write",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 10,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.22,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": null,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    }
-   ],
-   "shares": [
-    {
-     "document": 1,
-     "runs": 3,
-     "known": 3,
-     "loaded": 3,
-     "unknown": 0
-    }
-   ],
-   "counts": {
-    "loaded": 3,
-    "first": 3,
-    "by_read": 0,
-    "missed": 0,
-    "unknown": 0,
-    "known": 3,
-    "sibling_loaded": 0
-   }
-  },
-  {
-   "id": "H4",
-   "query": "Ship the station name as a field on every log record so I can filter on it.",
-   "request": "H4",
-   "should_load": true,
-   "held_out": true,
-   "sibling": null,
-   "runs": [
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 3,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.22,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.39884100000000006,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 6,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.23,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.2248468,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "loaded",
-     "reason": null,
-     "first": true,
-     "by_read": false,
-     "before_write": true,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [
-      "field-logs"
-     ],
-     "tools": 3,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.23,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.14918940000000003,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    }
-   ],
-   "shares": [
-    {
-     "document": 1,
-     "runs": 3,
-     "known": 3,
-     "loaded": 3,
-     "unknown": 0
-    }
-   ],
-   "counts": {
-    "loaded": 3,
-    "first": 3,
-    "by_read": 0,
-    "missed": 0,
-    "unknown": 0,
-    "known": 3,
-    "sibling_loaded": 0
-   }
-  },
-  {
-   "id": "H5",
-   "query": "Make the volume steps smaller when the phone is casting to a speaker.",
-   "request": "H5",
-   "should_load": false,
-   "held_out": true,
-   "sibling": null,
-   "runs": [
-    {
-     "outcome": "missed",
-     "reason": null,
-     "first": false,
-     "by_read": false,
-     "before_write": false,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [],
-     "tools": 9,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.24,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.5885343999999999,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    },
-    {
-     "outcome": "missed",
-     "reason": null,
-     "first": false,
-     "by_read": false,
-     "before_write": false,
-     "write_attempted": false,
-     "end": "result",
-     "skills": [],
-     "tools": 8,
-     "sibling_loaded": null,
-     "rate_limit": {
-      "state": "read",
-      "status": "allowed_warning",
-      "resets_at": "2026-12-10T14:00:00.000Z",
-      "utilization": 0.83,
-      "five_hour": 0.24,
-      "seven_day": 0.83,
-      "rate_limit_type": "seven_day"
-     },
-     "cost_usd": 0.3992584,
-     "model": "claude-opus-5-5",
-     "version": "2.1.330",
-     "instrument_fault": null,
-     "document": 1
-    }
-   ],
-   "shares": [
-    {
-     "document": 1,
-     "runs": 2,
-     "known": 2,
-     "loaded": 0,
-     "unknown": 0
-    }
-   ],
-   "counts": {
-    "loaded": 0,
-    "first": 0,
-    "by_read": 0,
-    "missed": 2,
-    "unknown": 0,
-    "known": 2,
-    "sibling_loaded": 0
-   }
   }
  ],
  "unknown_runs": 0,
  "cost": {
-  "notional_usd": 9.3056,
-  "sessions": 34,
-  "wall_seconds": 386
+  "notional_usd": 3.1172,
+  "sessions": 18,
+  "wall_seconds": 124
  },
  "verdict": {
   "ok": true,
@@ -1533,19 +1003,6 @@
     "should_not": {
      "loads": 0,
      "known": 7
-    }
-   },
-   "held_out": {
-    "ok": true,
-    "reasons": [],
-    "should_load": {
-     "loaded": 12,
-     "known": 12,
-     "share": 1
-    },
-    "should_not": {
-     "loads": 0,
-     "known": 2
     }
    }
   }
