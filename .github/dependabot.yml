@@ -4,15 +4,16 @@ updates:
     directory: /
     schedule:
       interval: monthly
-    # One pull request per run for all the actions, so a person merges one instead of one per
-    # action. A person merges it: no test runs a release workflow's actions, so nothing else
-    # judges a pin (agent-config:ADR-001, agent-config:DEPENDENCY-UPDATES-D8).
+    # One pull request per run for the version updates of all actions, so a person merges one
+    # instead of one per action. A person merges it: the tests do not run the actions only a
+    # release workflow uses, so for those nothing else judges a pin (agent-config:ADR-001,
+    # agent-config:DEPENDENCY-UPDATES-D8).
     groups:
       actions:
         patterns: ["*"]
     # A release is proposed once it is 7 days old, so one pulled before then never arrives.
     # 7 was chosen by hand, not measured; with no cooldown GitHub waits 3 days. GitHub Actions
-    # takes only default-days, not the semver-* keys, and security updates do not wait
+    # takes only default-days, not the semver-* keys. Security updates neither wait nor group
     # (GitHub's "Dependabot options reference", read 2026-12-27).
     cooldown:
       default-days: 7
