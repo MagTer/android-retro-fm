@@ -4,8 +4,20 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # One pull request per run for all the actions, so a person merges one instead of one per
+    # action. A person merges it: no test runs a release workflow's actions, so nothing else
+    # judges a pin (agent-config:ADR-001, agent-config:DEPENDENCY-UPDATES-D8).
+    groups:
+      actions:
+        patterns: ["*"]
+    # A release is proposed once it is 7 days old, so one pulled before then never arrives.
+    # 7 was chosen by hand, not measured; with no cooldown GitHub waits 3 days. GitHub Actions
+    # takes only default-days, not the semver-* keys, and security updates do not wait
+    # (GitHub's "Dependabot options reference", read 2026-12-27).
+    cooldown:
+      default-days: 7
     # Patch and minor only. Major bumps are a deliberate change: the first run opened 33
-    # at once, and a bot's PR meets the review as a failure (operator, 2026-11-07).
+    # at once (operator, 2026-11-07).
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
